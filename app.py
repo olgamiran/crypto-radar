@@ -6,7 +6,7 @@ import streamlit as st
 from crypto_radar.backtest import compare_execution_cost_scenarios, compare_sma_parameter_sets, run_backtest, summarize_walk_forward_stability, walk_forward_sma_evaluation
 from crypto_radar.data import SYMBOLS, assess_price_data, fetch_prices
 from crypto_radar.income import build_scenarios, calculate_income_scenario, compare_income_methods, stress_test_income_methods, validate_income_snapshot, evaluate_income_snapshot, build_income_research_journal, assess_income_research_quality
-from crypto_radar.opportunities import validate_opportunity_card, opportunity_card_quality, build_opportunity_table
+from crypto_radar.opportunities import validate_opportunity_card, opportunity_card_quality, build_opportunity_table, build_virtual_income_snapshots
 from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
@@ -906,6 +906,71 @@ with yield_tab:
             key="yield_selected_card",
         )
         chosen_card = cards[chosen_card_index]
+        st.markdown("**Run a virtual income simulation from this card**")
+        if chosen_card["observed_apr_pct"] is None:
+            st.info("Add an observed APR to this card before simulation. It will be treated only as a manual assumption.")
+        else:
+            sim_col1, sim_col2 = st.columns(2)
+            sim_principal = sim_col1.number_input(
+                "Virtual starting balance ($)", min_value=1.0, max_value=1_000_000_000.0,
+                value=1000.0, step=100.0, key="opportunity_sim_principal"
+            )
+            sim_months = sim_col2.number_input(
+                "Simulation duration (months)", min_value=1, max_value=60,
+                value=12, step=1, key="opportunity_sim_months"
+            )
+            sim_col3, sim_col4 = st.columns(2)
+            sim_fee = sim_col3.number_input(
+                "One-off fee (%)", min_value=0.0, max_value=99.0, value=0.0,
+                step=0.1, key="opportunity_sim_fee"
+            )
+            sim_price = sim_col4.number_input(
+                "Assumed asset price change (%)", min_value=-100.0, max_value=1000.0,
+                value=0.0, step=5.0, key="opportunity_sim_price"
+            )
+            with st.expander("Stress-test assumptions"):
+                shock_apr = st.slider("Relative APR reduction (%)", 0, 100, 50, key="opportunity_shock_apr")
+                shock_price = st.slider("Additional asset-price shock (%)", -100, 0, -30, key="opportunity_shock_price")
+                shock_loss = st.slider("Additional capital-loss haircut (%)", 0, 100, 25, key="opportunity_shock_loss")
+            if st.button("Calculate virtual baseline and stress test", key="opportunity_run_simulation"):
+                try:
+                    baseline_snapshot, stress_snapshot = build_virtual_income_snapshots(
+                        chosen_card, sim_principal, int(sim_months), sim_fee, sim_price,
+                        shock_apr, shock_price, shock_loss,
+                    )
+                    baseline_result = evaluate_income_snapshot(baseline_snapshot)
+                    stress_result = evaluate_income_snapshot(stress_snapshot)
+                    st.session_state["opportunity_last_simulation"] = {
+                        "card_name": chosen_card["name"],
+                        "baseline": baseline_snapshot,
+                        "stress": stress_snapshot,
+                    }
+                    st.markdown("**Baseline result**")
+                    st.dataframe(pd.DataFrame(baseline_result).round(2), use_container_width=True, hide_index=True)
+                    st.markdown("**Stress-test results**")
+                    stress_table = pd.DataFrame(stress_result)
+                    st.dataframe(stress_table.round(2), use_container_width=True, hide_index=True)
+                    st.download_button(
+                        "Download virtual simulation assumptions (JSON)",
+                        json.dumps({"baseline": baseline_snapshot, "stress": stress_snapshot},
+                                   ensure_ascii=False, indent=2).encode("utf-8"),
+                        file_name="crypto_radar_opportunity_simulation.json",
+                        mime="application/json",
+                        key="opportunity_sim_download",
+                    )
+                    st.caption("Results are hypothetical calculations from manually entered assumptions, not forecasts or live provider rates.")
+                except ValueError as error:
+                    st.error(f"Cannot calculate simulation: {error}")
+        if st.session_state.get("opportunity_last_simulation", {}).get("card_name") == chosen_card["name"]:
+            if st.button("Add simulation to saved income research", key="opportunity_save_simulation"):
+                saved = st.session_state.setdefault("income_saved_snapshots", [])
+                last = st.session_state["opportunity_last_simulation"]
+                if len(saved) + 2 > 30:
+                    st.warning("The saved research limit is 30 scenarios. Remove an older entry first.")
+                else:
+                    saved.extend([last["baseline"], last["stress"]])
+                    st.success("Baseline and stress scenarios added to this session's saved research.")
+
         quality = opportunity_card_quality(chosen_card)
         st.caption(f"Documented optional fields: {quality['complete_fields']}/{quality['total_fields']}.")
         if quality["missing"]:
