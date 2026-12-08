@@ -87,3 +87,61 @@ def build_opportunity_table(cards: list[dict]) -> list[dict]:
             "Risks": entry["risk_notes"],
         })
     return rows
+
+def build_virtual_income_snapshots(
+    card: dict,
+    principal: float,
+    months: int,
+    fee_pct: float = 0.0,
+    price_change_pct: float = 0.0,
+    apr_cut_pct: float = 50.0,
+    price_shock_pct: float = -30.0,
+    loss_haircut_pct: float = 25.0,
+) -> tuple[dict, dict]:
+    """Convert a manually researched card into baseline and stress snapshots.
+
+    Observed APR is copied only as a user-entered assumption. No live rate is
+    fetched or inferred. The source and research date travel with both snapshots.
+    """
+    from crypto_radar.income import validate_income_snapshot
+
+    entry = validate_opportunity_card(card)
+    if entry["observed_apr_pct"] is None:
+        raise ValueError("Add an observed APR to the card before running a simulation.")
+    method_names = {
+        "hold": "Buy and hold",
+        "native-staking": "Native staking",
+        "centralized-lending": "Centralized lending",
+        "defi-lending": "DeFi lending",
+        "stablecoin-yield": "Stablecoin yield",
+        "liquidity-provision": "Liquidity provision",
+    }
+    method = {
+        "method": method_names[entry["method_id"]],
+        "apr_pct": entry["observed_apr_pct"],
+        "fee_pct": float(fee_pct),
+        "price_change_pct": float(price_change_pct),
+    }
+    research = {
+        "assumption_source": entry["source_url"],
+        "checked_on": entry["checked_on"],
+        "withdrawal_terms": entry["withdrawal_terms"],
+        "risk_notes": entry["risk_notes"],
+    }
+    name = f"{entry['protocol']} — {entry['name']}"[:80]
+    comparison = validate_income_snapshot({
+        "version": 1, "name": name, "kind": "comparison",
+        "inputs": {"principal": principal, "months": months, "methods": [method]},
+        "research": research,
+    })
+    stress = validate_income_snapshot({
+        "version": 1, "name": f"{name} (stress)"[:80], "kind": "stress",
+        "inputs": {
+            "principal": principal, "months": months, "methods": [method],
+            "apr_cut_pct": apr_cut_pct,
+            "price_shock_pct": price_shock_pct,
+            "loss_haircut_pct": loss_haircut_pct,
+        },
+        "research": research,
+    })
+    return comparison, stress
