@@ -7,6 +7,7 @@ from crypto_radar.backtest import compare_execution_cost_scenarios, compare_sma_
 from crypto_radar.data import SYMBOLS, assess_price_data, fetch_prices
 from crypto_radar.income import build_scenarios, calculate_income_scenario, compare_income_methods, stress_test_income_methods, validate_income_snapshot, evaluate_income_snapshot, build_income_research_journal, assess_income_research_quality
 from crypto_radar.opportunities import validate_opportunity_card, opportunity_card_quality, build_opportunity_table, build_virtual_income_snapshots
+from crypto_radar.experiment_history import build_experiment_record, compare_experiment_records
 from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
@@ -970,6 +971,22 @@ with yield_tab:
                 else:
                     saved.extend([last["baseline"], last["stress"]])
                     st.success("Baseline and stress scenarios added to this session's saved research.")
+            if st.button("Save this run to experiment history", key="opportunity_save_experiment"):
+                last = st.session_state.get("opportunity_last_simulation", {})
+                try:
+                    record = build_experiment_record(
+                        last.get("card_name", ""),
+                        last["baseline"],
+                        last["stress"],
+                    )
+                    history = st.session_state.setdefault("opportunity_experiment_history", [])
+                    if len(history) >= 200:
+                        st.warning("Experiment history is limited to 200 runs per session. Export a backup before clearing it.")
+                    else:
+                        history.append(record)
+                        st.success("Experiment saved to this session's history.")
+                except (KeyError, ValueError) as error:
+                    st.error(f"Cannot save experiment: {error}")
 
         quality = opportunity_card_quality(chosen_card)
         st.caption(f"Documented optional fields: {quality['complete_fields']}/{quality['total_fields']}.")
@@ -986,6 +1003,53 @@ with yield_tab:
     else:
         st.caption("No opportunity cards saved yet.")
     st.caption("Cards remain in this Streamlit session only. Export JSON for later restoration. Observed APR values are manual notes, not live data or guaranteed returns.")
+
+    st.subheader("🧪 Experiment history and protocol comparison")
+    history = st.session_state.setdefault("opportunity_experiment_history", [])
+    if history:
+        history_frame = pd.DataFrame(history)
+        st.dataframe(
+            history_frame[[
+                "recorded_at", "card_name", "method", "principal", "months",
+                "apr_pct", "baseline_ending_value", "stress_ending_value",
+            ]].rename(columns={
+                "recorded_at": "Recorded (UTC)", "card_name": "Opportunity",
+                "method": "Method", "principal": "Virtual principal ($)",
+                "months": "Months", "apr_pct": "Assumed APR (%)",
+                "baseline_ending_value": "Baseline ending ($)",
+                "stress_ending_value": "Combined stress ending ($)",
+            }).round(2),
+            use_container_width=True, hide_index=True,
+        )
+        try:
+            comparable = pd.DataFrame(compare_experiment_records(history))
+            if comparable.empty:
+                st.info("To compare protocols fairly, save at least two experiments with exactly the same virtual principal and duration.")
+            else:
+                st.markdown("**Comparable runs — grouped by identical principal and term**")
+                st.dataframe(comparable.round(2), use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Export comparable protocol results (CSV)",
+                    comparable.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_comparable_experiments.csv",
+                    mime="text/csv",
+                    key="opportunity_comparison_csv",
+                )
+        except (TypeError, ValueError) as error:
+            st.error(f"Experiment history needs attention: {error}")
+        st.download_button(
+            "Download full experiment history (JSON)",
+            json.dumps({"version": 1, "experiments": history}, ensure_ascii=False, indent=2).encode("utf-8"),
+            file_name="crypto_radar_experiment_history.json",
+            mime="application/json",
+            key="opportunity_history_json",
+        )
+        if st.button("Clear experiment history", key="clear_opportunity_history"):
+            st.session_state["opportunity_experiment_history"] = []
+            st.rerun()
+    else:
+        st.caption("No saved experiments yet. Run a card simulation, then save it to build a comparison history.")
+    st.caption("History is stored only in this browser session. Download JSON to keep a local backup. Comparisons are shown only for runs with the same virtual starting balance and duration; assumptions and source notes remain visible.")
     st.divider()
 
     category = st.selectbox("Filter by mechanism", get_categories(), key="yield_category_filter")
