@@ -7,7 +7,7 @@ from crypto_radar.backtest import compare_execution_cost_scenarios, compare_sma_
 from crypto_radar.data import SYMBOLS, assess_price_data, fetch_prices
 from crypto_radar.income import build_scenarios, calculate_income_scenario, compare_income_methods, stress_test_income_methods, validate_income_snapshot, evaluate_income_snapshot, build_income_research_journal, assess_income_research_quality
 from crypto_radar.opportunities import validate_opportunity_card, opportunity_card_quality, build_opportunity_table, build_virtual_income_snapshots
-from crypto_radar.experiment_history import build_experiment_record, compare_experiment_records
+from crypto_radar.experiment_history import build_experiment_record, compare_experiment_records, import_experiment_history
 from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
@@ -1049,7 +1049,23 @@ with yield_tab:
             st.rerun()
     else:
         st.caption("No saved experiments yet. Run a card simulation, then save it to build a comparison history.")
-    st.caption("History is stored only in this browser session. Download JSON to keep a local backup. Comparisons are shown only for runs with the same virtual starting balance and duration; assumptions and source notes remain visible.")
+    uploaded_history = st.file_uploader(
+        "Import experiment history backup (JSON)", type=["json"], key="opportunity_history_upload"
+    )
+    if uploaded_history is not None and st.button("Import and merge experiment history", key="opportunity_history_import"):
+        try:
+            if uploaded_history.size > 500_000:
+                raise ValueError("Maximum backup size is 500 KB.")
+            payload = json.loads(uploaded_history.getvalue().decode("utf-8"))
+            restored = import_experiment_history(
+                payload, st.session_state.get("opportunity_experiment_history", [])
+            )
+            st.session_state["opportunity_experiment_history"] = restored
+            st.success(f"History imported. Total experiments in this session: {len(restored)}.")
+            st.rerun()
+        except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+            st.error(f"Cannot import experiment history: {error}")
+    st.caption("History is stored only in this browser session. Download JSON to keep a local backup. Import merges records and skips exact duplicates; the 200-record limit still applies. Comparisons are shown only for runs with the same virtual starting balance and duration.")
     st.divider()
 
     category = st.selectbox("Filter by mechanism", get_categories(), key="yield_category_filter")
