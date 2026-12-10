@@ -221,3 +221,8 @@ If a research card includes a manually observed APR, the **Research opportunity 
 ## Opportunity experiment history and fair comparisons
 
 After running a virtual simulation from an opportunity card, choose **Save this run to experiment history**. The session history records the manually supplied APR, virtual principal, duration, fee, assumed asset-price change, baseline ending value, combined-shock ending value, source URL, verification date, withdrawal terms, and risk notes. The comparison table includes only groups with the same virtual principal and duration; runs with different starting balances or terms are not ranked together. Export the full history as JSON for a local backup and comparable results as CSV. History is session-scoped and can reset when the browser session ends or the app restarts. These are hypothetical calculations from user-entered assumptions, not measured provider performance, forecasts, or investment recommendations.
+
+
+## Import and merge experiment history
+
+In **Yield Research → Experiment history and protocol comparison**, upload a previously exported experiment-history JSON backup and choose **Import and merge experiment history**. The app validates the version, record structure, timestamps, numeric assumptions, source URLs, and limits before changing the current session. Imported records are merged with current history; exact duplicate entries are skipped. The combined session limit is 200 experiments and uploads are limited to 500 KB. Export a backup before clearing or replacing a session. Import does not create permanent cloud storage: the merged history remains in Streamlit session state until the session ends or the app restarts.
