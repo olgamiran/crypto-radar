@@ -130,12 +130,13 @@ def import_experiment_history(payload: object, existing: list[dict] | None = Non
     current = [validate_experiment_record(item) for item in (existing or [])]
     restored = [validate_experiment_record(item) for item in incoming]
     merged = current[:]
-    seen = {(item["recorded_at"], item["card_name"], item["principal"], item["months"]) for item in current}
+    identity = lambda item: tuple(item[key] for key in sorted(item))
+    seen = {identity(item) for item in current}
     for item in restored:
-        identity = (item["recorded_at"], item["card_name"], item["principal"], item["months"])
-        if identity not in seen:
+        item_identity = identity(item)
+        if item_identity not in seen:
             merged.append(item)
-            seen.add(identity)
+            seen.add(item_identity)
     if len(merged) > 200:
         raise ValueError("Import would exceed the 200-experiment session limit. Export and clear history first.")
     return merged
