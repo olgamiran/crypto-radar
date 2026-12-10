@@ -51,7 +51,7 @@ def test_experiment_record_rejects_mismatched_baseline_and_stress():
 
 
 def test_experiment_comparison_rejects_malformed_or_oversized_history():
-    with pytest.raises(ValueError, match="Invalid"):
+    with pytest.raises(ValueError, match="missing or unknown"):
         compare_experiment_records([{"version": 1}])
     with pytest.raises(ValueError, match="at most 200"):
         compare_experiment_records([{}] * 201)
