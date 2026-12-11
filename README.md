@@ -226,3 +226,8 @@ After running a virtual simulation from an opportunity card, choose **Save this 
 ## Import and merge experiment history
 
 In **Yield Research → Experiment history and protocol comparison**, upload a previously exported experiment-history JSON backup and choose **Import and merge experiment history**. The app validates the version, record structure, timestamps, numeric assumptions, source URLs, and limits before changing the current session. Imported records are merged with current history; exact duplicate entries are skipped. The combined session limit is 200 experiments and uploads are limited to 500 KB. Export a backup before clearing or replacing a session. Import does not create permanent cloud storage: the merged history remains in Streamlit session state until the session ends or the app restarts.
+
+
+## Historical APR observations
+
+Under **Yield Research → Historical APR observations**, manually record an observed APR with its date, source URL, protocol, mechanism, and asset. Filter the history and view a line chart for a selected opportunity after at least two observations on different dates. Export JSON for backup and CSV for analysis; validated JSON imports merge with the current session and skip exact duplicates. The history is session-scoped, limited to 500 observations, and is not a live APY feed. A recorded rate is a user-supplied snapshot, not independently verified, guaranteed, or predictive. Use comparable source definitions (APR vs. APY, incentives included/excluded, same pool and asset) when interpreting changes.
