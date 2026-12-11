@@ -11,6 +11,7 @@ from crypto_radar.experiment_history import build_experiment_record, compare_exp
 from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
+from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1003,6 +1004,101 @@ with yield_tab:
     else:
         st.caption("No opportunity cards saved yet.")
     st.caption("Cards remain in this Streamlit session only. Export JSON for later restoration. Observed APR values are manual notes, not live data or guaranteed returns.")
+
+    st.subheader("📈 Historical APR observations")
+    st.write("Record manually observed rates over time. Each observation keeps its date and source; no rates are fetched automatically.")
+    observations = st.session_state.setdefault("apr_observations", [])
+    if cards:
+        with st.form("apr_observation_form", clear_on_submit=True):
+            obs_card_index = st.selectbox(
+                "Opportunity to track", range(len(cards)),
+                format_func=lambda i: f"{cards[i]['protocol']} — {cards[i]['name']}",
+                key="apr_observation_card",
+            )
+            obs_card = cards[obs_card_index]
+            obs_apr = st.number_input("Observed APR (%)", min_value=0.0, max_value=1000.0,
+                                      value=float(obs_card["observed_apr_pct"] or 0.0), step=0.1)
+            obs_date = st.date_input("Observation date", value="today", max_value="today")
+            obs_source = st.text_input("Source URL", value=obs_card["source_url"], max_chars=500)
+            obs_note = st.text_input("Observation notes (optional)", max_chars=500)
+            obs_submit = st.form_submit_button("Save APR observation")
+        if obs_submit:
+            try:
+                entry = build_apr_observation(
+                    obs_card, obs_apr, obs_date.isoformat(), obs_source, obs_note
+                )
+                history = add_apr_observation(observations, entry)
+                st.session_state["apr_observations"] = history
+                st.success("APR observation saved to this session.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+    if observations:
+        observation_frame = pd.DataFrame(observations)
+        protocols = ["All", *sorted(observation_frame["protocol"].unique())]
+        methods_filter = ["All", *sorted(observation_frame["method"].unique())]
+        assets_filter = ["All", *sorted(observation_frame["asset"].unique())]
+        f1, f2, f3 = st.columns(3)
+        protocol_filter = f1.selectbox("Filter protocol", protocols, key="apr_filter_protocol")
+        method_filter = f2.selectbox("Filter mechanism", methods_filter, key="apr_filter_method")
+        asset_filter = f3.selectbox("Filter asset", assets_filter, key="apr_filter_asset")
+        filtered_observations = filter_apr_observations(
+            observations, protocol_filter, method_filter, asset_filter
+        )
+        st.dataframe(pd.DataFrame(filtered_observations).sort_values("observed_on", ascending=False),
+                     use_container_width=True, hide_index=True)
+        if filtered_observations:
+            chart_frame = pd.DataFrame(filtered_observations)
+            chart_card = st.selectbox(
+                "Chart opportunity",
+                sorted(chart_frame["card_name"].unique()),
+                key="apr_chart_card",
+            )
+            chart_data = chart_frame[chart_frame["card_name"] == chart_card].copy()
+            chart_data["observed_on"] = pd.to_datetime(chart_data["observed_on"])
+            chart_data = chart_data.sort_values("observed_on")
+            chart_data = chart_data.drop_duplicates(subset=["observed_on"], keep="last")
+            if len(chart_data) >= 2:
+                st.line_chart(chart_data.set_index("observed_on")[["apr_pct"]].rename(
+                    columns={"apr_pct": "Observed APR (%)"}
+                ), x_label="Observation date", y_label="APR (%)")
+                delta = float(chart_data["apr_pct"].iloc[-1] - chart_data["apr_pct"].iloc[0])
+                st.metric("Change between first and latest observation", f"{delta:+.2f} pp")
+            else:
+                st.info("Add at least two observations on different dates to see a rate trend.")
+        export_payload = json.dumps(
+            {"version": 1, "observations": observations}, ensure_ascii=False, indent=2
+        ).encode("utf-8")
+        st.download_button("Download APR observation history (JSON)", export_payload,
+                           file_name="crypto_radar_apr_observations.json", mime="application/json",
+                           key="apr_history_json_export")
+        st.download_button("Download filtered APR observations (CSV)",
+                           pd.DataFrame(filtered_observations).to_csv(index=False).encode("utf-8"),
+                           file_name="crypto_radar_apr_observations.csv", mime="text/csv",
+                           key="apr_history_csv_export")
+        if st.button("Clear APR observation history", key="clear_apr_observations"):
+            st.session_state["apr_observations"] = []
+            st.rerun()
+    else:
+        st.info("No APR observations yet. Save the first manual observation above.")
+    uploaded_apr_history = st.file_uploader(
+        "Import APR observation history (JSON)", type=["json"], key="apr_history_upload"
+    )
+    if uploaded_apr_history is not None and st.button("Import and merge APR history", key="apr_history_import"):
+        try:
+            if uploaded_apr_history.size > 500_000:
+                raise ValueError("Maximum backup size is 500 KB.")
+            payload = json.loads(uploaded_apr_history.getvalue().decode("utf-8"))
+            restored = import_apr_observations(
+                payload, st.session_state.get("apr_observations", [])
+            )
+            st.session_state["apr_observations"] = restored
+            st.success(f"APR history imported. Total observations: {len(restored)}.")
+            st.rerun()
+        except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+            st.error(f"Cannot import APR history: {error}")
+    st.caption("APR history is session-only. Export JSON for backup. Rates are user-entered observations, not verified offers, live feeds, or forecasts.")
+    st.divider()
 
     st.subheader("🧪 Experiment history and protocol comparison")
     history = st.session_state.setdefault("opportunity_experiment_history", [])
