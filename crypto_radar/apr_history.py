@@ -104,3 +104,30 @@ def filter_apr_observations(records: list[dict], protocol: str = "All",
         and (method == "All" or item["method"] == method)
         and (asset == "All" or item["asset"] == asset)
     ]
+
+
+def build_apr_comparison_rows(records: list[dict], card_names: list[str],
+                             asset: str, method: str) -> list[dict]:
+    """Return comparable, deduplicated APR observations for selected opportunities.
+
+    For duplicate entries on the same opportunity/date, the most recently recorded
+    observation is retained. Series with fewer than two distinct dates are omitted.
+    """
+    if not isinstance(card_names, list) or not card_names:
+        return []
+    validated = [validate_apr_observation(item) for item in records]
+    selected = [item for item in validated
+                if item["card_name"] in card_names
+                and item["asset"] == asset and item["method"] == method]
+    latest_by_day = {}
+    for item in selected:
+        key = (item["card_name"], item["observed_on"])
+        if key not in latest_by_day or item["observed_at"] > latest_by_day[key]["observed_at"]:
+            latest_by_day[key] = item
+    counts = {}
+    for item in latest_by_day.values():
+        counts[item["card_name"]] = counts.get(item["card_name"], 0) + 1
+    return sorted(
+        [item for item in latest_by_day.values() if counts[item["card_name"]] >= 2],
+        key=lambda item: (item["observed_on"], item["card_name"]),
+    )
