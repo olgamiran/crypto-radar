@@ -60,3 +60,36 @@ def test_history_limits_and_invalid_payload():
         import_apr_observations({"version": 1, "observations": [item] * 501})
     with pytest.raises(ValueError, match="Unsupported"):
         import_apr_observations({"version": 2, "observations": []})
+
+
+def test_multi_protocol_comparison_requires_same_asset_and_method_and_two_dates():
+    from crypto_radar.apr_history import build_apr_comparison_rows
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    card_b = {**card(), "name": "Pool B", "protocol": "Protocol B"}
+    rows = [
+        observation(5.0, yesterday.isoformat()),
+        observation(4.5, today.isoformat()),
+        build_apr_observation(card_b, 7.0, yesterday.isoformat(), "https://example.org/b"),
+        build_apr_observation(card_b, 6.5, today.isoformat(), "https://example.org/b"),
+    ]
+    compared = build_apr_comparison_rows(rows, ["Pool A", "Pool B"], "USDC", "defi-lending")
+    assert len(compared) == 4
+    assert {row["card_name"] for row in compared} == {"Pool A", "Pool B"}
+    assert build_apr_comparison_rows(rows, ["Pool A", "Pool B"], "ETH", "defi-lending") == []
+    assert build_apr_comparison_rows(rows, ["Pool A", "Pool B"], "USDC", "staking") == []
+    assert len(build_apr_comparison_rows(rows[:1], ["Pool A"], "USDC", "defi-lending")) == 0
+
+
+def test_multi_protocol_comparison_keeps_latest_same_day_entry():
+    from crypto_radar.apr_history import build_apr_comparison_rows
+
+    today = date.today()
+    day = (today - timedelta(days=1)).isoformat()
+    first = observation(5.0, day)
+    second = {**first, "apr_pct": 8.0, "observed_at": "2099-01-01T00:00:00+00:00"}
+    next_day = observation(4.0, today.isoformat())
+    compared = build_apr_comparison_rows([first, second, next_day], ["Pool A"], "USDC", "defi-lending")
+    assert len(compared) == 2
+    assert compared[0]["apr_pct"] == 8.0
