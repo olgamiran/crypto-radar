@@ -1047,6 +1047,46 @@ with yield_tab:
         )
         st.dataframe(pd.DataFrame(filtered_observations).sort_values("observed_on", ascending=False),
                      use_container_width=True, hide_index=True)
+
+        st.markdown("**Compare several opportunities — same asset and mechanism**")
+        st.caption("Only opportunities with at least two distinct observation dates are plotted. Missing dates remain gaps; they are not treated as zero APR.")
+        compare_asset = st.selectbox(
+            "Comparison asset", sorted(chart_frame["asset"].unique()), key="apr_compare_asset"
+        )
+        compare_method = st.selectbox(
+            "Comparison mechanism",
+            sorted(chart_frame["method"].unique()), key="apr_compare_method"
+        )
+        comparable_names = sorted(chart_frame[
+            (chart_frame["asset"] == compare_asset)
+            & (chart_frame["method"] == compare_method)
+        ]["card_name"].unique())
+        compare_names = st.multiselect(
+            "Opportunities to compare", comparable_names,
+            default=comparable_names[:min(4, len(comparable_names))],
+            key="apr_compare_names",
+        )
+        comparison_rows = build_apr_comparison_rows(
+            observations, compare_names, compare_asset, compare_method
+        )
+        if comparison_rows:
+            comparison_frame = pd.DataFrame(comparison_rows)
+            comparison_frame["observed_on"] = pd.to_datetime(comparison_frame["observed_on"])
+            comparison_chart = comparison_frame.pivot(
+                index="observed_on", columns="card_name", values="apr_pct"
+            ).sort_index()
+            st.line_chart(comparison_chart, x_label="Observation date", y_label="APR (%)")
+            series_counts = comparison_frame.groupby("card_name")["observed_on"].nunique()
+            st.caption("Observation counts: " + "; ".join(
+                f"{name}: {count}" for name, count in series_counts.items()
+            ))
+            st.dataframe(
+                comparison_frame[["observed_on", "card_name", "protocol", "asset", "method", "apr_pct", "source_url"]]
+                .sort_values(["observed_on", "card_name"], ascending=[False, True]),
+                use_container_width=True, hide_index=True,
+            )
+        else:
+            st.info("Select opportunities with at least two observation dates for the same asset and mechanism.")
         if filtered_observations:
             chart_frame = pd.DataFrame(filtered_observations)
             chart_card = st.selectbox(
