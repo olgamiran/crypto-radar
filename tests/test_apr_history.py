@@ -93,3 +93,51 @@ def test_multi_protocol_comparison_keeps_latest_same_day_entry():
     compared = build_apr_comparison_rows([first, second, next_day], ["Pool A"], "USDC", "defi-lending")
     assert len(compared) == 2
     assert compared[0]["apr_pct"] == 8.0
+
+
+def test_detect_apr_changes_flags_large_moves_and_ignores_small_moves():
+    from crypto_radar.apr_history import detect_apr_changes
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    card_b = {**card(), "name": "Pool B", "protocol": "Protocol B"}
+    rows = [
+        observation(5.0, yesterday.isoformat()),
+        observation(6.5, today.isoformat()),
+        build_apr_observation(card_b, 5.0, yesterday.isoformat(), "https://example.org/b"),
+        build_apr_observation(card_b, 5.2, today.isoformat(), "https://example.org/b"),
+    ]
+    alerts = detect_apr_changes(rows, min_change_pp=1.0, min_relative_change_pct=20.0)
+    assert len(alerts) == 1
+    assert alerts[0]["card_name"] == "Pool A"
+    assert alerts[0]["direction"] == "Increase"
+    assert alerts[0]["change_pp"] == 1.5
+
+
+def test_detect_apr_changes_uses_latest_two_distinct_dates_and_same_day_latest_entry():
+    from crypto_radar.apr_history import detect_apr_changes
+
+    today = date.today()
+    day1 = (today - timedelta(days=3)).isoformat()
+    day2 = (today - timedelta(days=2)).isoformat()
+    day3 = (today - timedelta(days=1)).isoformat()
+    first = observation(10.0, day1)
+    same_day_newer = {**first, "apr_pct": 10.5, "observed_at": "2099-01-01T00:00:00+00:00"}
+    rows = [same_day_newer, observation(10.0, day2), observation(8.0, day3)]
+    alerts = detect_apr_changes(rows, min_change_pp=1.0, min_relative_change_pct=20.0)
+    assert len(alerts) == 1
+    assert alerts[0]["previous_date"] == day2
+    assert alerts[0]["previous_apr_pct"] == 10.0
+    assert alerts[0]["direction"] == "Decrease"
+
+
+def test_detect_apr_changes_validates_thresholds_and_zero_baseline():
+    from crypto_radar.apr_history import detect_apr_changes
+
+    with pytest.raises(ValueError, match="threshold"):
+        detect_apr_changes([], min_change_pp=-1)
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    rows = [observation(0.0, yesterday.isoformat()), observation(0.5, today.isoformat())]
+    alerts = detect_apr_changes(rows, min_change_pp=1.0, min_relative_change_pct=20.0)
+    assert alerts == []
