@@ -11,7 +11,7 @@ from crypto_radar.experiment_history import build_experiment_record, compare_exp
 from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
-from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations
+from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1048,16 +1048,56 @@ with yield_tab:
         st.dataframe(pd.DataFrame(filtered_observations).sort_values("observed_on", ascending=False),
                      use_container_width=True, hide_index=True)
 
+        st.markdown("**🚨 APR change alerts**")
+        st.caption("Alerts compare the two latest distinct observation dates for each opportunity, asset and mechanism. They flag unusual changes in recorded values, not verified market events.")
+        threshold_col1, threshold_col2 = st.columns(2)
+        min_change_pp = threshold_col1.number_input(
+            "Flag change of at least (percentage points)", min_value=0.0,
+            max_value=1000.0, value=1.0, step=0.25, key="apr_alert_pp"
+        )
+        min_relative_pct = threshold_col2.number_input(
+            "Or relative change of at least (%)", min_value=0.0,
+            max_value=1000.0, value=20.0, step=5.0, key="apr_alert_relative"
+        )
+        apr_alerts = detect_apr_changes(
+            observations, min_change_pp=min_change_pp,
+            min_relative_change_pct=min_relative_pct,
+        )
+        if apr_alerts:
+            alert_frame = pd.DataFrame(apr_alerts).rename(columns={
+                "card_name": "Opportunity", "protocol": "Protocol", "asset": "Asset",
+                "method": "Mechanism", "previous_date": "Previous date",
+                "latest_date": "Latest date", "previous_apr_pct": "Previous APR (%)",
+                "latest_apr_pct": "Latest APR (%)", "change_pp": "Change (pp)",
+                "relative_change_pct": "Change (%)", "direction": "Direction",
+                "trigger": "Threshold triggered", "source_url": "Latest source",
+            })
+            st.dataframe(
+                alert_frame[["Opportunity", "Protocol", "Asset", "Mechanism",
+                             "Previous date", "Latest date", "Previous APR (%)",
+                             "Latest APR (%)", "Change (pp)", "Change (%)",
+                             "Direction", "Threshold triggered", "Latest source"]].round(3),
+                use_container_width=True, hide_index=True,
+            )
+            st.download_button(
+                "Download APR change alerts (CSV)",
+                alert_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_apr_change_alerts.csv",
+                mime="text/csv", key="apr_change_alerts_csv",
+            )
+        else:
+            st.info("No changes meet the selected thresholds yet. Add more dated observations or adjust the thresholds.")
+
         st.markdown("**Compare several opportunities — same asset and mechanism**")
         st.caption("Only opportunities with at least two distinct observation dates are plotted. Missing dates remain gaps; they are not treated as zero APR.")
         compare_asset = st.selectbox(
-            "Comparison asset", sorted(chart_frame["asset"].unique()), key="apr_compare_asset"
+            "Comparison asset", sorted(observation_frame["asset"].unique()), key="apr_compare_asset"
         )
         compare_method = st.selectbox(
             "Comparison mechanism",
-            sorted(chart_frame["method"].unique()), key="apr_compare_method"
+            sorted(observation_frame["method"].unique()), key="apr_compare_method"
         )
-        comparable_names = sorted(chart_frame[
+        comparable_names = sorted(observation_frame[
             (chart_frame["asset"] == compare_asset)
             & (chart_frame["method"] == compare_method)
         ]["card_name"].unique())
