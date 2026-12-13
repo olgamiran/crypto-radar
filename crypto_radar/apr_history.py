@@ -131,3 +131,47 @@ def build_apr_comparison_rows(records: list[dict], card_names: list[str],
         [item for item in latest_by_day.values() if counts[item["card_name"]] >= 2],
         key=lambda item: (item["observed_on"], item["card_name"]),
     )
+
+
+def detect_apr_changes(records: list[dict], min_change_pp: float = 1.0,
+                       min_relative_change_pct: float = 20.0) -> list[dict]:
+    """Flag notable changes between the two latest distinct dates per opportunity.
+
+    A change is flagged when either its absolute size in percentage points or
+    its relative size versus the previous APR reaches the configured threshold.
+    Only observations for the same opportunity, asset, and mechanism are compared.
+    """
+    for value, label in ((min_change_pp, "percentage-point"),
+                         (min_relative_change_pct, "relative")):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"Minimum {label} threshold must be a non-negative number.")
+    validated = [validate_apr_observation(item) for item in records]
+    grouped = {}
+    for item in validated:
+        key = (item["card_name"], item["protocol"], item["asset"], item["method"])
+        grouped.setdefault(key, {}).setdefault(item["observed_on"], item)
+        current = grouped[key][item["observed_on"]]
+        if item["observed_at"] > current["observed_at"]:
+            grouped[key][item["observed_on"]] = item
+    alerts = []
+    for (name, protocol, asset, method), by_day in grouped.items():
+        latest = sorted(by_day.values(), key=lambda item: item["observed_on"])
+        if len(latest) < 2:
+            continue
+        previous, current = latest[-2], latest[-1]
+        delta = current["apr_pct"] - previous["apr_pct"]
+        relative = (delta / previous["apr_pct"] * 100) if previous["apr_pct"] else (0.0 if delta == 0 else None)
+        absolute_flag = abs(delta) >= min_change_pp
+        relative_flag = relative is not None and abs(relative) >= min_relative_change_pct
+        if absolute_flag or relative_flag:
+            alerts.append({
+                "card_name": name, "protocol": protocol, "asset": asset, "method": method,
+                "previous_date": previous["observed_on"], "latest_date": current["observed_on"],
+                "previous_apr_pct": previous["apr_pct"], "latest_apr_pct": current["apr_pct"],
+                "change_pp": delta, "relative_change_pct": relative,
+                "direction": "Increase" if delta > 0 else "Decrease" if delta < 0 else "No change",
+                "trigger": "percentage points and relative" if absolute_flag and relative_flag
+                           else "percentage points" if absolute_flag else "relative change",
+                "source_url": current["source_url"],
+            })
+    return sorted(alerts, key=lambda row: abs(row["change_pp"]), reverse=True)
