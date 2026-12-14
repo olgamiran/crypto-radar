@@ -12,6 +12,7 @@ from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
 from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
+from crypto_radar.defillama import fetch_apy_history
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1098,8 +1099,8 @@ with yield_tab:
             sorted(observation_frame["method"].unique()), key="apr_compare_method"
         )
         comparable_names = sorted(observation_frame[
-            (chart_frame["asset"] == compare_asset)
-            & (chart_frame["method"] == compare_method)
+            (observation_frame["asset"] == compare_asset)
+            & (observation_frame["method"] == compare_method)
         ]["card_name"].unique())
         compare_names = st.multiselect(
             "Opportunities to compare", comparable_names,
@@ -1179,6 +1180,68 @@ with yield_tab:
             st.error(f"Cannot import APR history: {error}")
     st.caption("APR history is session-only. Export JSON for backup. Rates are user-entered observations, not verified offers, live feeds, or forecasts.")
     st.divider()
+
+    st.subheader("🌐 Automatic historical APY — DeFiLlama")
+    st.caption("Separate APY history (not APR). Requires a DeFiLlama API plan/key. Add DEFILLAMA_API_KEY to Streamlit Secrets; the key is never stored in this repository.")
+    try:
+        defillama_key = st.secrets.get("DEFILLAMA_API_KEY", "")
+    except Exception:
+        defillama_key = ""
+    if not defillama_key:
+        st.info("Automatic APY fetching is disabled until a DeFiLlama API key is configured in Streamlit Secrets. Manual APR tracking above remains available.")
+    elif not cards:
+        st.info("Add an opportunity research card first, then enter its DeFiLlama pool ID.")
+    else:
+        with st.form("defillama_apy_fetch_form"):
+            apy_card_index = st.selectbox(
+                "Opportunity label for this APY history", range(len(cards)),
+                format_func=lambda i: f"{cards[i]['protocol']} — {cards[i]['name']}",
+                key="defillama_apy_card",
+            )
+            apy_pool_id = st.text_input("DeFiLlama pool ID (UUID)", max_chars=36)
+            apy_range = st.selectbox("History period", ["30d", "90d", "max"], index=1)
+            apy_fetch_submit = st.form_submit_button("Fetch historical APY")
+        if apy_fetch_submit:
+            try:
+                fetched_rows = fetch_apy_history(apy_pool_id, defillama_key, apy_range)
+                card_for_apy = cards[apy_card_index]
+                saved_rows = st.session_state.setdefault("defillama_apy_observations", [])
+                known = {(row["pool_id"], row["observed_on"], row["apy_pct"]) for row in saved_rows}
+                added = 0
+                for row in fetched_rows:
+                    row = {**row, "card_name": card_for_apy["name"], "protocol": card_for_apy["protocol"],
+                           "asset": card_for_apy["asset"], "method": card_for_apy["method_id"]}
+                    identity = (row["pool_id"], row["observed_on"], row["apy_pct"])
+                    if identity not in known:
+                        saved_rows.append(row)
+                        known.add(identity)
+                        added += 1
+                st.success(f"Fetched {len(fetched_rows)} daily APY points; added {added} new observations to this session.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+    apy_history = st.session_state.get("defillama_apy_observations", [])
+    if apy_history:
+        apy_frame = pd.DataFrame(apy_history).sort_values("observed_on")
+        apy_names = sorted(apy_frame["card_name"].unique())
+        apy_selected = st.selectbox("APY history to chart", apy_names, key="defillama_apy_chart_name")
+        apy_selected_frame = apy_frame[apy_frame["card_name"] == apy_selected].copy()
+        apy_selected_frame["observed_on"] = pd.to_datetime(apy_selected_frame["observed_on"])
+        apy_selected_frame = apy_selected_frame.drop_duplicates(["pool_id", "observed_on"], keep="last")
+        st.line_chart(apy_selected_frame.set_index("observed_on")[["apy_pct"]].rename(
+            columns={"apy_pct": "Observed APY (%)"}
+        ), x_label="Date", y_label="APY (%)")
+        st.dataframe(apy_selected_frame.sort_values("observed_on", ascending=False),
+                     use_container_width=True, hide_index=True)
+        st.download_button("Download DeFiLlama APY history (CSV)",
+                           apy_frame.to_csv(index=False).encode("utf-8"),
+                           file_name="crypto_radar_defillama_apy_history.csv", mime="text/csv",
+                           key="defillama_apy_csv")
+        st.download_button("Download DeFiLlama APY backup (JSON)",
+                           json.dumps({"version": 1, "observations": apy_history}, ensure_ascii=False, indent=2).encode("utf-8"),
+                           file_name="crypto_radar_defillama_apy_history.json", mime="application/json",
+                           key="defillama_apy_json")
+        st.caption("Provider-reported daily APY, not independently audited yield. History is session-only; export JSON for backup.")
 
     st.subheader("🧪 Experiment history and protocol comparison")
     history = st.session_state.setdefault("opportunity_experiment_history", [])
