@@ -12,7 +12,7 @@ from crypto_radar.portfolio import build_portfolio_snapshot
 from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
 from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
-from crypto_radar.defillama import fetch_apy_history
+from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1181,6 +1181,74 @@ with yield_tab:
     st.caption("APR history is session-only. Export JSON for backup. Rates are user-entered observations, not verified offers, live feeds, or forecasts.")
     st.divider()
 
+    st.subheader("🔎 DeFiLlama pool catalogue")
+    st.caption("Search earn pools by protocol and network. Asset symbol filtering is applied to the returned page. Results and APY values are provider-reported, not endorsements.")
+    try:
+        catalogue_key = st.secrets.get("DEFILLAMA_API_KEY", "")
+    except Exception:
+        catalogue_key = ""
+    if not catalogue_key:
+        st.info("The catalogue needs the same DeFiLlama API key as historical APY. Add DEFILLAMA_API_KEY in Streamlit Secrets to enable it.")
+    else:
+        with st.form("defillama_catalogue_form"):
+            col_protocol, col_chain = st.columns(2)
+            with col_protocol:
+                catalogue_protocol = st.text_input("Protocol slug (optional)", placeholder="aave-v3")
+            with col_chain:
+                catalogue_chain = st.text_input("Network slug (optional)", placeholder="ethereum")
+            col_tvl, col_page = st.columns(2)
+            with col_tvl:
+                catalogue_min_tvl = st.number_input("Minimum TVL (USD)", min_value=0.0, value=0.0, step=10000.0)
+            with col_page:
+                catalogue_page = st.number_input("Page", min_value=1, value=1, step=1)
+            catalogue_submit = st.form_submit_button("Search pools")
+        if catalogue_submit:
+            try:
+                catalogue_result = fetch_earn_pools(
+                    catalogue_key, catalogue_protocol, catalogue_chain,
+                    catalogue_min_tvl, int(catalogue_page), 100
+                )
+                st.session_state["defillama_catalogue_result"] = catalogue_result
+                st.session_state["defillama_catalogue_asset_filter"] = ""
+            except ValueError as error:
+                st.error(str(error))
+        catalogue_result = st.session_state.get("defillama_catalogue_result")
+        if catalogue_result:
+            catalogue_pools = catalogue_result["pools"]
+            st.caption(
+                f"Page {catalogue_result['page']} · {len(catalogue_pools)} pools returned"
+                + (f" · {catalogue_result['total']} total" if catalogue_result.get("total") is not None else "")
+            )
+            asset_filter = st.text_input("Filter returned pools by asset symbol", key="defillama_catalogue_asset_filter")
+            visible_pools = [
+                pool for pool in catalogue_pools
+                if not asset_filter.strip() or asset_filter.strip().upper() in pool["symbol"].upper()
+            ]
+            if visible_pools:
+                catalogue_frame = pd.DataFrame(visible_pools).rename(columns={
+                    "name": "Pool", "protocol": "Protocol", "chain": "Network",
+                    "symbol": "Asset(s)", "tvl_usd": "TVL (USD)",
+                    "apy_current_pct": "Current APY (%)", "apy_7d_pct": "7d APY (%)",
+                    "apy_30d_pct": "30d APY (%)", "pool_id": "Pool ID",
+                })
+                st.dataframe(
+                    catalogue_frame[["Pool", "Protocol", "Network", "Asset(s)", "TVL (USD)",
+                                     "Current APY (%)", "7d APY (%)", "30d APY (%)", "Pool ID"]],
+                    use_container_width=True, hide_index=True,
+                )
+                pool_choices = {f"{p['protocol']} · {p['chain']} · {p['symbol']} · {p['pool_id'][:8]}": p for p in visible_pools}
+                chosen_label = st.selectbox("Choose a pool to load its APY history", list(pool_choices), key="defillama_catalogue_chosen")
+                if st.button("Load selected pool history", key="defillama_catalogue_load_history"):
+                    chosen_pool = pool_choices[chosen_label]
+                    st.session_state["defillama_selected_pool"] = chosen_pool
+                    st.success(f"Selected {chosen_pool['protocol']} · {chosen_pool['chain']} · {chosen_pool['symbol']}. Use the history loader below.")
+            else:
+                st.info("No pools on this page match that asset symbol.")
+            total_pages = catalogue_result.get("pages")
+            if total_pages:
+                st.caption(f"Catalogue pagination: page {catalogue_result['page']} of {total_pages}. Change the page number above to browse more results.")
+            st.caption("Pool catalogue source: DeFiLlama API. Data is a snapshot from the time of the request.")
+
     st.subheader("🌐 Automatic historical APY — DeFiLlama")
     st.caption("Separate APY history (not APR). Requires a DeFiLlama API plan/key. Add DEFILLAMA_API_KEY to Streamlit Secrets; the key is never stored in this repository.")
     try:
@@ -1198,7 +1266,11 @@ with yield_tab:
                 format_func=lambda i: f"{cards[i]['protocol']} — {cards[i]['name']}",
                 key="defillama_apy_card",
             )
-            apy_pool_id = st.text_input("DeFiLlama pool ID (UUID)", max_chars=36)
+            selected_catalogue_pool = st.session_state.get("defillama_selected_pool", {})
+            apy_pool_default = selected_catalogue_pool.get("pool_id", "")
+            apy_pool_id = st.text_input("DeFiLlama pool ID (UUID)", value=apy_pool_default, max_chars=36)
+            if selected_catalogue_pool:
+                st.caption(f"Selected from catalogue: {selected_catalogue_pool.get('protocol')} · {selected_catalogue_pool.get('chain')} · {selected_catalogue_pool.get('symbol')}")
             apy_range = st.selectbox("History period", ["30d", "90d", "max"], index=1)
             apy_fetch_submit = st.form_submit_button("Fetch historical APY")
         if apy_fetch_submit:
