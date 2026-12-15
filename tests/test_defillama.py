@@ -52,3 +52,39 @@ def test_rejects_unexpected_or_empty_response():
         fetch_apy_history(POOL, "key", opener=fake_opener([], {}))
     with pytest.raises(ValueError, match="No valid"):
         fetch_apy_history(POOL, "key", opener=fake_opener({"data": [{"date": date.today().isoformat(), "apy": None}]}, {}))
+
+
+def test_searches_earn_pool_catalogue_with_filters_and_pagination():
+    seen = {}
+    payload = {"data": [{
+        "pool": POOL, "poolMeta": "USDC Lending", "project": "aave-v3",
+        "chain": "Ethereum", "symbol": "USDC", "tvl_usd": 250000,
+        "apy": {"current": {"total": 4.2}, "avg_7d": {"total": 4.1},
+                "avg_30d": {"total": 3.9}},
+        "underlying_tokens": [{"symbol": "USDC"}], "stablecoin": True,
+    }], "pagination": {"page": 2, "limit": 50, "total": 120, "pages": 3}}
+    from crypto_radar.defillama import fetch_earn_pools
+    result = fetch_earn_pools("secret", protocol="AAVE-V3", chain="Ethereum",
+                              min_tvl=100000, page=2, limit=50,
+                              opener=fake_opener(payload, seen))
+    assert result["total"] == 120 and result["pages"] == 3
+    assert result["pools"][0]["apy_current_pct"] == 4.2
+    assert result["pools"][0]["apy_30d_pct"] == 3.9
+    assert result["pools"][0]["symbol"] == "USDC"
+    assert "protocol=aave-v3" in seen["url"] and "chain=ethereum" in seen["url"]
+    assert seen["key"] == "secret"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"min_tvl": -1}, {"page": 0}, {"limit": 301}, {"limit": True},
+])
+def test_catalogue_rejects_invalid_pagination_and_tvl(kwargs):
+    from crypto_radar.defillama import fetch_earn_pools
+    with pytest.raises(ValueError):
+        fetch_earn_pools("key", **kwargs)
+
+
+def test_catalogue_rejects_bad_response():
+    from crypto_radar.defillama import fetch_earn_pools
+    with pytest.raises(ValueError, match="catalogue"):
+        fetch_earn_pools("key", opener=fake_opener({"unexpected": []}, {}))
