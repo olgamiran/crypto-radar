@@ -127,6 +127,9 @@ def fetch_earn_pools(api_key: str, protocol: str = "", chain: str = "",
         if not isinstance(pool_id, str) or not POOL_ID_RE.fullmatch(pool_id):
             continue
         tvl = item.get("tvl_usd", item.get("tvlUsd"))
+        current_apy = current.get("total")
+        if isinstance(current_apy, bool) or not isinstance(current_apy, (int, float)) or not math.isfinite(current_apy) or current_apy < 0:
+            current_apy = item.get("apy") if isinstance(item.get("apy"), (int, float)) and not isinstance(item.get("apy"), bool) and math.isfinite(item.get("apy")) and item.get("apy") >= 0 else None
         pools.append({
             "pool_id": pool_id,
             "name": str(item.get("poolMeta") or item.get("symbol") or item.get("name") or "Unnamed pool"),
@@ -134,7 +137,7 @@ def fetch_earn_pools(api_key: str, protocol: str = "", chain: str = "",
             "chain": str(item.get("chain") or "Unknown"),
             "symbol": str(item.get("symbol") or ""),
             "tvl_usd": float(tvl) if isinstance(tvl, (int, float)) and not isinstance(tvl, bool) and math.isfinite(tvl) and tvl >= 0 else None,
-            "apy_current_pct": current.get("total") if isinstance(current.get("total"), (int, float)) else item.get("apy"),
+            "apy_current_pct": current_apy,
             "apy_7d_pct": avg7.get("total"),
             "apy_30d_pct": avg30.get("total"),
             "stablecoin": item.get("stablecoin"),
