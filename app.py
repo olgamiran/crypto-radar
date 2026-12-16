@@ -13,6 +13,7 @@ from crypto_radar.paper_trading import simulate_sma_paper_trades
 import json
 from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
 from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
+from crypto_radar.pool_monitor import add_pool_snapshot, detect_pool_alerts, export_pool_monitor, import_pool_monitor
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1242,12 +1243,74 @@ with yield_tab:
                     chosen_pool = pool_choices[chosen_label]
                     st.session_state["defillama_selected_pool"] = chosen_pool
                     st.success(f"Selected {chosen_pool['protocol']} · {chosen_pool['chain']} · {chosen_pool['symbol']}. Use the history loader below.")
+                if st.button("Save snapshot to pool monitor", key="defillama_catalogue_save_snapshot"):
+                    try:
+                        chosen_pool = pool_choices[chosen_label]
+                        monitor_rows = st.session_state.setdefault("defillama_pool_snapshots", [])
+                        st.session_state["defillama_pool_snapshots"] = add_pool_snapshot(monitor_rows, chosen_pool)
+                        st.session_state["defillama_selected_pool"] = chosen_pool
+                        st.success("Pool snapshot saved. Repeat after a later catalogue search to compare observations.")
+                        st.rerun()
+                    except ValueError as error:
+                        st.error(str(error))
             else:
                 st.info("No pools on this page match that asset symbol.")
             total_pages = catalogue_result.get("pages")
             if total_pages:
                 st.caption(f"Catalogue pagination: page {catalogue_result['page']} of {total_pages}. Change the page number above to browse more results.")
             st.caption("Pool catalogue source: DeFiLlama API. Data is a snapshot from the time of the request.")
+
+        st.subheader("📡 DeFiLlama pool monitor")
+        st.caption("Snapshots are saved only when you click the button above. Search the catalogue again later and save another snapshot to compare changes; this is not a background or instant alert service.")
+        monitor_rows = st.session_state.setdefault("defillama_pool_snapshots", [])
+        if monitor_rows:
+            monitor_frame = pd.DataFrame(monitor_rows).sort_values("observed_at", ascending=False)
+            st.dataframe(
+                monitor_frame[["observed_at", "protocol", "chain", "symbol", "apy_current_pct", "tvl_usd", "pool_id"]].rename(columns={
+                    "observed_at": "Observed (UTC)", "protocol": "Protocol", "chain": "Network",
+                    "symbol": "Asset(s)", "apy_current_pct": "Current APY (%)",
+                    "tvl_usd": "TVL (USD)", "pool_id": "Pool ID",
+                }),
+                use_container_width=True, hide_index=True,
+            )
+            threshold_col1, threshold_col2 = st.columns(2)
+            with threshold_col1:
+                monitor_apy_threshold = st.number_input("Alert if APY falls by at least (percentage points)", min_value=0.1, max_value=100.0, value=1.0, step=0.1, key="pool_monitor_apy_threshold")
+            with threshold_col2:
+                monitor_tvl_threshold = st.number_input("Alert if TVL falls by at least (%)", min_value=1.0, max_value=99.0, value=20.0, step=1.0, key="pool_monitor_tvl_threshold")
+            try:
+                monitor_alerts = detect_pool_alerts(monitor_rows, monitor_apy_threshold, monitor_tvl_threshold)
+                if monitor_alerts:
+                    st.warning(f"{len(monitor_alerts)} threshold alert(s) detected between the two latest saved snapshots per pool.")
+                    st.dataframe(pd.DataFrame(monitor_alerts)[["pool", "type", "previous", "latest", "change", "message", "observed_at"]], use_container_width=True, hide_index=True)
+                else:
+                    st.success("No saved-snapshot changes crossed the selected alert thresholds.")
+            except ValueError as error:
+                st.error(str(error))
+            st.download_button(
+                "Download pool-monitor backup (JSON)", export_pool_monitor(monitor_rows),
+                file_name="crypto_radar_pool_monitor.json", mime="application/json",
+                key="defillama_pool_monitor_export",
+            )
+            if st.button("Clear pool-monitor history", key="defillama_pool_monitor_clear"):
+                st.session_state["defillama_pool_snapshots"] = []
+                st.rerun()
+        else:
+            st.info("No pool snapshots saved yet. Choose a catalogue result and click “Save snapshot to pool monitor”.")
+        uploaded_monitor = st.file_uploader("Import pool-monitor backup (JSON)", type=["json"], key="defillama_pool_monitor_upload")
+        if uploaded_monitor is not None and st.button("Import and merge pool-monitor backup", key="defillama_pool_monitor_import"):
+            try:
+                if uploaded_monitor.size > 1_000_000:
+                    raise ValueError("Maximum backup size is 1 MB.")
+                monitor_payload = json.loads(uploaded_monitor.getvalue().decode("utf-8"))
+                st.session_state["defillama_pool_snapshots"] = import_pool_monitor(
+                    monitor_payload, st.session_state.get("defillama_pool_snapshots", [])
+                )
+                st.success("Pool-monitor backup imported and merged.")
+                st.rerun()
+            except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+                st.error(f"Cannot import pool-monitor backup: {error}")
+        st.caption("Monitor history is session-only. Export JSON to keep it. Alerts compare only the latest two saved snapshots for each pool; missing metrics and zero baselines are skipped. A decrease is a research signal, not proof of protocol distress.")
 
     st.subheader("🌐 Automatic historical APY — DeFiLlama")
     st.caption("Separate APY history (not APR). Requires a DeFiLlama API plan/key. Add DEFILLAMA_API_KEY to Streamlit Secrets; the key is never stored in this repository.")
