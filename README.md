@@ -245,3 +245,9 @@ The panel requires a DeFiLlama pool UUID, selected manually by the user, and sup
 ## DeFiLlama pool catalogue
 
 The **DeFiLlama pool catalogue** uses the paginated `/yields/v2/earn/query` API to browse earn pools by protocol slug, network slug, and minimum TVL. The returned page can be filtered by asset symbol in the app. Each row shows pool ID, protocol, network, token symbol, TVL, and provider-reported current, 7-day, and 30-day APY where available. Pagination is explicit; change the page number to browse further results. Choose a pool from the catalogue to prefill its UUID in the historical APY loader. This feature requires the same DeFiLlama API plan/key described above. Results are snapshots, not endorsements or verified offers; verify pool identity and risk details at the provider before using the data.
+
+## DeFiLlama pool monitor
+
+In **Yield Research → DeFiLlama pool catalogue**, save a pool snapshot explicitly after selecting a result. Search the catalogue again later and save another snapshot to compare the provider-reported current APY and TVL. The monitor flags a decrease only when the change between the latest two saved snapshots crosses the user-selected thresholds. Missing metrics and zero baselines are skipped to avoid misleading percentage calculations.
+
+Snapshots are stored in the current Streamlit session. Export the versioned JSON backup to keep observations and import it later; exact pool/timestamp duplicates are skipped. The monitor does not poll in the background, send notifications, or guarantee that catalogue data is current between requests. A decline is a prompt for further research, not proof of protocol distress or an investment signal. This feature uses the existing DeFiLlama API key configuration and does not connect to wallets or place transactions.
