@@ -1273,6 +1273,40 @@ with yield_tab:
                 }),
                 use_container_width=True, hide_index=True,
             )
+            monitor_pool_labels = {}
+            for row in monitor_rows:
+                monitor_pool_labels[row["pool_id"]] = (
+                    f'{row.get("protocol", "Unknown")} · {row.get("chain", "Unknown")} · '
+                    f'{row.get("symbol", "")} · {row["pool_id"][:8]}'
+                )
+            monitor_pool_ids = sorted(monitor_pool_labels)
+            selected_monitor_pool = st.selectbox(
+                "Pool trend to inspect", monitor_pool_ids,
+                format_func=lambda pool_id: monitor_pool_labels[pool_id],
+                key="defillama_monitor_trend_pool",
+            )
+            selected_monitor_rows = [
+                row for row in monitor_rows if row["pool_id"] == selected_monitor_pool
+            ]
+            trend_frame = pd.DataFrame(selected_monitor_rows)
+            trend_frame["observed_at"] = pd.to_datetime(trend_frame["observed_at"], utc=True)
+            trend_frame = trend_frame.sort_values("observed_at").set_index("observed_at")
+            apy_trend = trend_frame[["apy_current_pct"]].dropna().rename(
+                columns={"apy_current_pct": "Current APY (%)"}
+            )
+            tvl_trend = trend_frame[["tvl_usd"]].dropna().rename(
+                columns={"tvl_usd": "TVL (USD)"}
+            )
+            if len(apy_trend) >= 2:
+                st.markdown("**Saved APY trend**")
+                st.line_chart(apy_trend, x_label="Observation time (UTC)", y_label="APY (%)")
+            else:
+                st.caption("Save at least two APY observations for this pool to display its trend.")
+            if len(tvl_trend) >= 2:
+                st.markdown("**Saved TVL trend**")
+                st.line_chart(tvl_trend, x_label="Observation time (UTC)", y_label="TVL (USD)")
+            else:
+                st.caption("Save at least two TVL observations for this pool to display its trend.")
             threshold_col1, threshold_col2 = st.columns(2)
             with threshold_col1:
                 monitor_apy_threshold = st.number_input("Alert if APY falls by at least (percentage points)", min_value=0.1, max_value=100.0, value=1.0, step=0.1, key="pool_monitor_apy_threshold")
