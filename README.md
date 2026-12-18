@@ -241,6 +241,10 @@ The optional **Automatic historical APY — DeFiLlama** panel fetches daily APY 
 
 The panel requires a DeFiLlama pool UUID, selected manually by the user, and supports 30-day, 90-day, or maximum available history. Fetched records are session-scoped; export JSON for backup or CSV for analysis. Provider-reported APY and TVL are not independently audited and may change with methodology or source coverage. This feature does not connect to wallets, stake assets, lend funds, or execute transactions.
 
+## APY Research Intelligence
+
+The **APY Research Intelligence** panel analyzes saved historical APY observations by pool/opportunity. It reports observation coverage, latest/mean/median APY, population variability, latest daily change, observed 7-day and 30-day changes, and peak-to-trough decline across the available series. Configurable minimum history prevents short samples from being presented as meaningful stability evidence. Descriptive flags highlight unusually variable histories, material observed declines, and large latest-day changes; the report can be exported as CSV. Same-day observations are deduplicated using the last supplied value. The diagnostics are simple historical heuristics, not statistical significance tests, safety ratings, forecasts, or proof of a protocol problem. They depend on the selected history window and provider data quality. APY remains distinct from manually entered APR.
+
 
 ## DeFiLlama pool catalogue
 
