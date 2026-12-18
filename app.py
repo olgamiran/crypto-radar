@@ -14,6 +14,7 @@ import json
 from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
 from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
 from crypto_radar.pool_monitor import add_pool_snapshot, detect_pool_alerts, export_pool_monitor, import_pool_monitor
+from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_flags
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1411,6 +1412,74 @@ with yield_tab:
                            file_name="crypto_radar_defillama_apy_history.json", mime="application/json",
                            key="defillama_apy_json")
         st.caption("Provider-reported daily APY, not independently audited yield. History is session-only; export JSON for backup.")
+
+        st.subheader("🧠 APY Research Intelligence")
+        st.caption("Descriptive diagnostics from saved provider-reported daily APY history. This is not a safety score, forecast, or investment recommendation.")
+        intelligence_min_points = st.number_input(
+            "Minimum daily observations for threshold analysis",
+            min_value=3, max_value=90, value=5, step=1,
+            key="apy_intelligence_min_points",
+        )
+        try:
+            intelligence_reports = analyze_apy_observations(
+                apy_history, min_points=int(intelligence_min_points)
+            )
+            if intelligence_reports:
+                intelligence_frame = pd.DataFrame([{
+                    "Opportunity": item["name"],
+                    "Protocol": item["protocol"],
+                    "Asset": item["asset"],
+                    "Observations": item["observations"],
+                    "Latest date": item["latest_date"],
+                    "Latest APY (%)": item["latest_apy_pct"],
+                    "Mean APY (%)": item["mean_apy_pct"],
+                    "Median APY (%)": item["median_apy_pct"],
+                    "Variability (%)": item["coefficient_variation_pct"],
+                    "7d change (pp)": item["change_7d_pp"],
+                    "30d change (pp)": item["change_30d_pp"],
+                    "Peak-to-trough (%)": item["max_peak_to_trough_pct"],
+                    "Status": item["status"],
+                } for item in intelligence_reports])
+                st.dataframe(
+                    intelligence_frame.round(3), use_container_width=True, hide_index=True
+                )
+                intelligence_names = {
+                    f'{item["name"]} · {item["pool_id"][:12]}': item
+                    for item in intelligence_reports
+                }
+                intelligence_choice = st.selectbox(
+                    "Inspect diagnostic notes",
+                    list(intelligence_names),
+                    key="apy_intelligence_choice",
+                )
+                chosen_report = intelligence_names[intelligence_choice]
+                if chosen_report["status"] == "Review signals":
+                    st.warning(chosen_report["status"])
+                elif chosen_report["status"] == "Insufficient history":
+                    st.info(chosen_report["status"])
+                else:
+                    st.success(chosen_report["status"])
+                for flag in chosen_report["flags"]:
+                    st.write(f"• {flag}")
+                st.download_button(
+                    "Export APY intelligence report (CSV)",
+                    intelligence_frame.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_apy_intelligence.csv",
+                    mime="text/csv",
+                    key="apy_intelligence_csv",
+                )
+                flag_frame = pd.DataFrame(flatten_apy_flags(intelligence_reports))
+                st.download_button(
+                    "Export APY diagnostic notes (CSV)",
+                    flag_frame.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_apy_diagnostics.csv",
+                    mime="text/csv",
+                    key="apy_intelligence_flags_csv",
+                )
+            else:
+                st.info("No valid APY observations are available for analysis.")
+        except (TypeError, ValueError) as error:
+            st.error(f"APY intelligence could not analyze the current history: {error}")
 
     st.subheader("🧪 Experiment history and protocol comparison")
     history = st.session_state.setdefault("opportunity_experiment_history", [])
