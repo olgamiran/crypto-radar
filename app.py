@@ -15,6 +15,7 @@ from crypto_radar.apr_history import build_apr_observation, add_apr_observation,
 from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
 from crypto_radar.pool_monitor import add_pool_snapshot, detect_pool_alerts, export_pool_monitor, import_pool_monitor
 from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_flags
+from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -397,8 +398,7 @@ with income_tab:
         if not method_assumptions:
             st.info("Select at least one method.")
         else:
-            comparison_rows = compare_income_methods(
-                virtual_amount, comparison_months, volatile_change, method_assumptions
+            comparison_rows = compare_income_methods(                virtual_amount, comparison_months, volatile_change, method_assumptions
             )
             st.session_state["income_latest_snapshot"] = {"version": 1, "name": "Method comparison", "kind": "comparison", "inputs": {"principal": virtual_amount, "months": comparison_months, "methods": method_assumptions}}
             comparison_table = pd.DataFrame(comparison_rows)
@@ -797,8 +797,7 @@ with portfolio_tab:
         st.info("Reset the virtual portfolio or review the entries to restore a valid ledger.")
 
 
-with yield_tab:
-    st.subheader("Crypto Yield Research")
+with yield_tab:    st.subheader("Crypto Yield Research")
     st.write("Compare common ways people seek crypto-related returns. This is a general risk-research catalogue, not a list of live offers or a recommendation.")
     st.warning("No live APY values are shown. Advertised rates can change quickly and do not guarantee a positive total return.")
 
@@ -903,6 +902,54 @@ with yield_tab:
     if cards:
         card_table = pd.DataFrame(build_opportunity_table(cards))
         st.dataframe(card_table, use_container_width=True, hide_index=True)
+        st.markdown("**🏅 Protocol Research Scorecard — documentation completeness**")
+        st.caption("Scores reflect recorded research coverage only: they do not measure protocol security, legitimacy, solvency, or investment quality.")
+        try:
+            scorecard_rows = build_protocol_research_scorecard(
+                cards, st.session_state.get("apr_observations", [])
+            )
+            scorecard_frame = pd.DataFrame(scorecard_rows)
+            scorecard_display = scorecard_frame.drop(columns=["Score breakdown", "Missing research"])
+            st.dataframe(scorecard_display, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export protocol research scorecard (CSV)",
+                scorecard_display.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_protocol_research_scorecard.csv",
+                mime="text/csv",
+                key="protocol_research_scorecard_csv",
+            )
+            scorecard_choice = st.selectbox(
+                "Inspect missing research for a protocol",
+                range(len(scorecard_rows)),
+                format_func=lambda i: (
+                    f"{scorecard_rows[i]['Protocol']} — {scorecard_rows[i]['Opportunity']}"
+                ),
+                key="protocol_scorecard_choice",
+            )
+            chosen_score = scorecard_rows[scorecard_choice]
+            st.write(
+                f"**{chosen_score['Documentation score']}/100 — "
+                f"{chosen_score['Status']}**"
+            )
+            st.write("**Missing research:** " + (
+                chosen_score["Missing research"] or "No checklist gaps detected."
+            ))
+            with st.expander("How the documentation score is calculated"):
+                st.markdown("""
+                - Protocol and product identity: 10 points
+                - Yield mechanism and asset: 10 points
+                - Network / chain: 10 points
+                - Source URL: 15 points
+                - Source freshness: 10 points (full credit through 30 days; reduced after that)
+                - Reward source: 10 points
+                - Withdrawal and lock-up terms: 15 points
+                - Risk notes and unknowns: 15 points
+                - Observed APR or dated APR history: 5 points
+
+                This is a checklist for research completeness, not a safety score. A complete card can still describe a risky or fraudulent product; verify claims independently.
+                """)
+        except (TypeError, ValueError) as error:
+            st.error(f"Could not build the research scorecard: {error}")
         st.download_button("Export research cards (CSV)", card_table.to_csv(index=False).encode("utf-8"),
                            file_name="crypto_radar_opportunities.csv", mime="text/csv")
         chosen_card_index = st.selectbox(
@@ -1197,8 +1244,7 @@ with yield_tab:
             with col_protocol:
                 catalogue_protocol = st.text_input("Protocol slug (optional)", placeholder="aave-v3")
             with col_chain:
-                catalogue_chain = st.text_input("Network slug (optional)", placeholder="ethereum")
-            col_tvl, col_page = st.columns(2)
+                catalogue_chain = st.text_input("Network slug (optional)", placeholder="ethereum")            col_tvl, col_page = st.columns(2)
             with col_tvl:
                 catalogue_min_tvl = st.number_input("Minimum TVL (USD)", min_value=0.0, value=0.0, step=10000.0)
             with col_page:
