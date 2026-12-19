@@ -31,6 +31,7 @@ A beginner-friendly crypto market dashboard, backtesting lab, and **virtual cryp
 - CSV export of the virtual transaction ledger
 - Portable JSON backup and restore for the virtual portfolio
 - **Opportunity research cards:** manually document specific crypto yield protocols/products, verification source/date, asset/chain, observed rate, withdrawal terms and risks; validate inputs, export CSV and portable JSON backups
+- **Protocol Research Scorecard:** score research-documentation completeness (identity, mechanism, asset, chain, source freshness, reward source, withdrawal terms, risk notes, and dated APR evidence), show missing research, and export CSV; explicitly not a protocol safety or investment rating
 - **Yield research overview:** filter all educational mechanisms by qualitative risk, liquidity/withdrawal type, and saved research documentation completeness; export filtered CSV without implying live APY or a safety ranking
 - **Yield Research:** compare buy-and-hold, native staking, centralized lending, DeFi lending, stablecoin yield, and liquidity provision with liquidity notes, qualitative risks, and due-diligence questions; no stale or invented APY claims
 - Automated tests for backtesting, paper trading, income scenarios, portfolio accounting, and yield research
@@ -158,6 +159,7 @@ crypto-radar/
 - [x] Add an educational yield-mechanism catalogue with risk notes
 - [x] Add explicit scenario comparison templates for staking, lending, stablecoins, and holding
 - [ ] Add historical yield inputs with a source and timestamp for every rate
+- [x] Add protocol research documentation scorecard with evidence gaps and source freshness checks
 - [x] Add chronological train/test SMA comparison
 - [x] Add execution-cost stress testing
 - [x] Add expanding-window walk-forward evaluation
