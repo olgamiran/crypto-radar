@@ -16,6 +16,7 @@ from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
 from crypto_radar.pool_monitor import add_pool_snapshot, detect_pool_alerts, export_pool_monitor, import_pool_monitor
 from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_flags
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
+from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1055,6 +1056,44 @@ with yield_tab:
     else:
         st.caption("No opportunity cards saved yet.")
     st.caption("Cards remain in this Streamlit session only. Export JSON for later restoration. Observed APR values are manual notes, not live data or guaranteed returns.")
+
+    st.subheader("📊 Protocol Comparison Dashboard")
+    st.caption("Compare documentation coverage and separately recorded APR, APY and TVL observations. Metrics are shown only when they match the same research card; no combined yield ranking is calculated.")
+    if cards:
+        try:
+            comparison_rows = build_protocol_comparison(
+                cards,
+                st.session_state.get("apr_observations", []),
+                st.session_state.get("defillama_apy_observations", []),
+                st.session_state.get("defillama_pool_snapshots", []),
+            )
+            comparison_frame = pd.DataFrame(comparison_rows)
+            asset_options = ["All", *sorted(comparison_frame["Asset"].dropna().unique())]
+            mechanism_options = ["All", *sorted(comparison_frame["Mechanism"].dropna().unique())]
+            compare_col1, compare_col2 = st.columns(2)
+            comparison_asset = compare_col1.selectbox(
+                "Dashboard asset filter", asset_options, key="protocol_dashboard_asset"
+            )
+            comparison_mechanism = compare_col2.selectbox(
+                "Dashboard mechanism filter", mechanism_options, key="protocol_dashboard_mechanism"
+            )
+            if comparison_asset != "All":
+                comparison_frame = comparison_frame[comparison_frame["Asset"] == comparison_asset]
+            if comparison_mechanism != "All":
+                comparison_frame = comparison_frame[comparison_frame["Mechanism"] == comparison_mechanism]
+            st.dataframe(comparison_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export protocol comparison (CSV)",
+                comparison_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_protocol_comparison.csv",
+                mime="text/csv",
+                key="protocol_comparison_csv",
+            )
+            st.caption("APR is a manually recorded annual percentage rate. APY is provider-reported historical yield from DeFiLlama. TVL is a provider-reported pool snapshot. These are not interchangeable, and dates/sources should be checked before interpreting them.")
+        except (TypeError, ValueError, KeyError) as error:
+            st.error(f"Could not build protocol comparison: {error}")
+    else:
+        st.info("Save at least one opportunity research card to populate the comparison dashboard.")
 
     st.subheader("📈 Historical APR observations")
     st.write("Record manually observed rates over time. Each observation keeps its date and source; no rates are fetched automatically.")
