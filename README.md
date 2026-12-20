@@ -32,6 +32,7 @@ A beginner-friendly crypto market dashboard, backtesting lab, and **virtual cryp
 - Portable JSON backup and restore for the virtual portfolio
 - **Opportunity research cards:** manually document specific crypto yield protocols/products, verification source/date, asset/chain, observed rate, withdrawal terms and risks; validate inputs, export CSV and portable JSON backups
 - **Protocol Research Scorecard:** score research-documentation completeness (identity, mechanism, asset, chain, source freshness, reward source, withdrawal terms, risk notes, and dated APR evidence), show missing research, and export CSV; explicitly not a protocol safety or investment rating
+- **Protocol Comparison Dashboard:** compare saved opportunity cards side by side with separate documentation scores, manual APR history, DeFiLlama APY observations and pool TVL snapshots; filters and CSV export; no combined yield ranking or safety rating
 - **Yield research overview:** filter all educational mechanisms by qualitative risk, liquidity/withdrawal type, and saved research documentation completeness; export filtered CSV without implying live APY or a safety ranking
 - **Yield Research:** compare buy-and-hold, native staking, centralized lending, DeFi lending, stablecoin yield, and liquidity provision with liquidity notes, qualitative risks, and due-diligence questions; no stale or invented APY claims
 - Automated tests for backtesting, paper trading, income scenarios, portfolio accounting, and yield research
