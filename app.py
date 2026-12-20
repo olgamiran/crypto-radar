@@ -1284,7 +1284,8 @@ with yield_tab:
             with col_protocol:
                 catalogue_protocol = st.text_input("Protocol slug (optional)", placeholder="aave-v3")
             with col_chain:
-                catalogue_chain = st.text_input("Network slug (optional)", placeholder="ethereum")            col_tvl, col_page = st.columns(2)
+                catalogue_chain = st.text_input("Network slug (optional)", placeholder="ethereum")
+            col_tvl, col_page = st.columns(2)
             with col_tvl:
                 catalogue_min_tvl = st.number_input("Minimum TVL (USD)", min_value=0.0, value=0.0, step=10000.0)
             with col_page:
