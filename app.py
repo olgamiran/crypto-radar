@@ -797,7 +797,8 @@ with portfolio_tab:
         st.info("Reset the virtual portfolio or review the entries to restore a valid ledger.")
 
 
-with yield_tab:    st.subheader("Crypto Yield Research")
+with yield_tab:
+    st.subheader("Crypto Yield Research")
     st.write("Compare common ways people seek crypto-related returns. This is a general risk-research catalogue, not a list of live offers or a recommendation.")
     st.warning("No live APY values are shown. Advertised rates can change quickly and do not guarantee a positive total return.")
 
