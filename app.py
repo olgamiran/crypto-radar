@@ -14,6 +14,7 @@ import json
 from crypto_radar.apr_history import build_apr_observation, add_apr_observation, filter_apr_observations, import_apr_observations, build_apr_comparison_rows, detect_apr_changes
 from crypto_radar.defillama import fetch_apy_history, fetch_earn_pools
 from crypto_radar.pool_monitor import add_pool_snapshot, detect_pool_alerts, export_pool_monitor, import_pool_monitor
+from crypto_radar.pool_events import add_pool_events, export_pool_events, import_pool_events
 from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_flags
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
@@ -1407,8 +1408,46 @@ with yield_tab:
                     st.dataframe(pd.DataFrame(monitor_alerts)[["pool", "type", "previous", "latest", "change", "message", "observed_at"]], use_container_width=True, hide_index=True)
                 else:
                     st.success("No saved-snapshot changes crossed the selected alert thresholds.")
+                event_history = st.session_state.setdefault("defillama_pool_events", [])
+                if monitor_alerts and st.button("Record detected changes in event log", key="pool_events_record"):
+                    st.session_state["defillama_pool_events"] = add_pool_events(event_history, monitor_alerts)
+                    st.success("New pool-monitor events recorded. Duplicate events were skipped.")
+                    st.rerun()
             except ValueError as error:
                 st.error(str(error))
+            event_history = st.session_state.setdefault("defillama_pool_events", [])
+            st.markdown("**🗂️ Pool change event log**")
+            if event_history:
+                event_frame = pd.DataFrame(event_history).sort_values("observed_at", ascending=False)
+                st.dataframe(event_frame[["observed_at", "pool", "type", "previous", "latest", "change", "message", "event_id"]], use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Export pool events (CSV)", event_frame.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_pool_events.csv", mime="text/csv",
+                    key="pool_events_csv",
+                )
+                st.download_button(
+                    "Export pool events backup (JSON)", export_pool_events(event_history),
+                    file_name="crypto_radar_pool_events.json", mime="application/json",
+                    key="pool_events_json",
+                )
+                if st.button("Clear pool event log", key="pool_events_clear"):
+                    st.session_state["defillama_pool_events"] = []
+                    st.rerun()
+            else:
+                st.caption("No pool-change events recorded. Detect an alert above, then record it here.")
+            uploaded_events = st.file_uploader("Import pool-event backup (JSON)", type=["json"], key="pool_events_upload")
+            if uploaded_events is not None and st.button("Import and merge pool-event backup", key="pool_events_import"):
+                try:
+                    if uploaded_events.size > 1_000_000:
+                        raise ValueError("Maximum backup size is 1 MB.")
+                    event_payload = json.loads(uploaded_events.getvalue().decode("utf-8"))
+                    st.session_state["defillama_pool_events"] = import_pool_events(
+                        event_payload, st.session_state.get("defillama_pool_events", [])
+                    )
+                    st.success("Pool-event backup imported and merged.")
+                    st.rerun()
+                except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+                    st.error(f"Cannot import pool-event backup: {error}")
             st.download_button(
                 "Download pool-monitor backup (JSON)", export_pool_monitor(monitor_rows),
                 file_name="crypto_radar_pool_monitor.json", mime="application/json",
