@@ -18,6 +18,7 @@ from crypto_radar.pool_events import add_pool_events, export_pool_events, import
 from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_flags
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
+from crypto_radar.research_timeline import build_research_timeline
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -1095,6 +1096,44 @@ with yield_tab:
             st.error(f"Could not build protocol comparison: {error}")
     else:
         st.info("Save at least one opportunity research card to populate the comparison dashboard.")
+
+    st.subheader("🕒 Protocol Research Timeline")
+    st.caption("A chronological index of source-check dates, manually recorded APR, provider-reported APY, and pool-monitor events. Metrics remain separate; this is not a yield ranking.")
+    try:
+        timeline_rows = build_research_timeline(
+            cards,
+            st.session_state.get("apr_observations", []),
+            st.session_state.get("defillama_apy_observations", []),
+            st.session_state.get("defillama_pool_events", []),
+        )
+        if timeline_rows:
+            timeline_frame = pd.DataFrame(timeline_rows)
+            timeline_types = ["All", *sorted(timeline_frame["event"].dropna().unique())]
+            timeline_filter = st.selectbox(
+                "Timeline event filter", timeline_types, key="research_timeline_event_filter"
+            )
+            if timeline_filter != "All":
+                timeline_frame = timeline_frame[timeline_frame["event"] == timeline_filter]
+            timeline_frame = timeline_frame.sort_values(
+                ["date", "event"], ascending=[False, True]
+            )
+            st.dataframe(
+                timeline_frame[["date", "event", "protocol", "opportunity", "asset",
+                                "metric", "value", "change", "details", "source"]],
+                use_container_width=True, hide_index=True,
+            )
+            st.download_button(
+                "Export research timeline (CSV)",
+                timeline_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_timeline.csv",
+                mime="text/csv",
+                key="research_timeline_csv",
+            )
+            st.caption(f"Showing {len(timeline_frame)} timeline entries. Dates come from saved research records; missing or invalid dates are excluded.")
+        else:
+            st.info("No dated research records yet. Add an APR observation, fetch APY history, save a dated research card, or record a pool-monitor event.")
+    except (TypeError, ValueError, KeyError) as error:
+        st.error(f"Could not build research timeline: {error}")
 
     st.subheader("📈 Historical APR observations")
     st.write("Record manually observed rates over time. Each observation keeps its date and source; no rates are fetched automatically.")
