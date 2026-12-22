@@ -262,3 +262,8 @@ Snapshots are stored in the current Streamlit session. The monitor can chart sav
 ## Pool change event log
 
 The DeFiLlama pool monitor can record detected APY and TVL decreases in a separate event log. Detection still compares only the two latest snapshots explicitly saved by the user; nothing runs in the background. After reviewing the current alerts, choose **Record detected changes in event log** to retain them. Duplicate events for the same pool, alert type, and observation timestamp are skipped. The event log supports CSV export and versioned JSON backup/import with merge and deduplication, up to 1,000 events per session. Event history is session-scoped and should be exported for durable local storage. Events describe changes in provider snapshots; they do not prove a cause, protocol incident, or loss of funds. Withdrawal-term or contract changes are not monitored automatically.
+
+
+## Protocol Research Timeline
+
+The **Protocol Research Timeline** brings dated research records into one chronological view: source-check dates from opportunity cards, manually recorded APR observations, provider-reported historical APY observations, and APY/TVL decrease events explicitly recorded in the DeFiLlama pool-event log. A filter can show one event type, and the visible timeline can be exported as CSV. APR, APY, and TVL changes remain separate metrics and are never combined into a yield score. Records without a valid date are omitted. The timeline is an index of saved session data, not a live feed or proof of a protocol incident. It is session-scoped; use the underlying JSON backups for durable storage.
