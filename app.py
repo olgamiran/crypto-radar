@@ -19,7 +19,7 @@ from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
-from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status
+from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
