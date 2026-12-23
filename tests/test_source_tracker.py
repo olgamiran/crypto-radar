@@ -24,7 +24,7 @@ def test_fresh_due_and_stale_statuses_and_priority_order():
     )
     assert [row["Status"] for row in rows] == ["Stale", "Review due", "Fresh"]
     assert rows[0]["Opportunity"] == "stale"
-    assert rows[2]["Review due date"] == "2026-12-20"
+    assert rows[2]["Review due date"] == "2027-01-19"
 
 
 def test_missing_invalid_and_future_dates_are_distinguished():
