@@ -45,8 +45,7 @@ def build_source_review_queue(
         # Validate all other card fields without letting an absent date hide as
         # a generic invalid card; the tracker has its own Missing date status.
         candidate = dict(raw)
-        if checked in (None, ""):
-            candidate["checked_on"] = today.isoformat()
+        candidate["checked_on"] = today.isoformat()
         try:
             validate_opportunity_card(candidate)
         except (TypeError, ValueError):
