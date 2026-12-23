@@ -34,7 +34,7 @@ def test_missing_invalid_and_future_dates_are_distinguished():
         today=date(2026, 12, 23),
     )
     by_name = {row["Opportunity"]: row["Status"] for row in rows}
-    assert by_name == {"missing": "Missing date", "bad": "Invalid card",
+    assert by_name == {"missing": "Missing date", "bad": "Invalid date",
                        "future": "Invalid date"}
 
 
