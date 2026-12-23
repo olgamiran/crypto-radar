@@ -19,6 +19,7 @@ from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
+from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -906,6 +907,40 @@ with yield_tab:
     if cards:
         card_table = pd.DataFrame(build_opportunity_table(cards))
         st.dataframe(card_table, use_container_width=True, hide_index=True)
+        st.markdown("**🧭 Research Source Tracker — freshness and review queue**")
+        st.caption("Tracks only the date you recorded for each source check. It does not open URLs, verify claims, or assess protocol safety.")
+        tracker_col1, tracker_col2 = st.columns(2)
+        fresh_limit = tracker_col1.number_input("Fresh for (days)", min_value=0, max_value=365, value=30, step=1, key="source_tracker_fresh_days")
+        stale_limit = tracker_col2.number_input("Mark stale after (days)", min_value=1, max_value=730, value=90, step=1, key="source_tracker_stale_days")
+        if stale_limit <= fresh_limit:
+            st.warning("The stale threshold must be greater than the fresh threshold.")
+        else:
+            try:
+                source_rows = build_source_review_queue(cards, fresh_days=int(fresh_limit), stale_days=int(stale_limit))
+                source_summary = summarize_source_status(source_rows)
+                k1, k2, k3, k4 = st.columns(4)
+                k1.metric("Fresh", source_summary["Fresh"])
+                k2.metric("Review due", source_summary["Review due"])
+                k3.metric("Stale", source_summary["Stale"])
+                k4.metric("Missing / invalid", source_summary["Missing date"] + source_summary["Invalid date"] + source_summary["Invalid card"])
+                source_filter = st.selectbox(
+                    "Show source status",
+                    ["All", "Stale", "Review due", "Fresh", "Missing date", "Invalid date", "Invalid card"],
+                    key="source_tracker_filter",
+                )
+                visible_source_rows = source_rows if source_filter == "All" else [row for row in source_rows if row["Status"] == source_filter]
+                source_frame = pd.DataFrame(visible_source_rows)
+                st.dataframe(source_frame, use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Export source review queue (CSV)",
+                    source_frame.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_source_review_queue.csv",
+                    mime="text/csv",
+                    key="source_tracker_csv",
+                )
+                st.caption("Fresh = checked within the fresh window; Review due = older than that window; Stale = older than the stale threshold. Recheck sources manually and update the card's Date checked field.")
+            except (TypeError, ValueError) as error:
+                st.error(f"Could not build source review queue: {error}")
         st.markdown("**🏅 Protocol Research Scorecard — documentation completeness**")
         st.caption("Scores reflect recorded research coverage only: they do not measure protocol security, legitimacy, solvency, or investment quality.")
         try:
