@@ -20,6 +20,7 @@ from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
 from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
+from crypto_radar.research_reviews import CHANGE_TYPES, build_review_note, add_review_note, export_review_notes, import_review_notes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
@@ -941,6 +942,75 @@ with yield_tab:
                 st.caption("Fresh = checked within the fresh window; Review due = older than that window; Stale = older than the stale threshold. Recheck sources manually and update the card's Date checked field.")
             except (TypeError, ValueError) as error:
                 st.error(f"Could not build source review queue: {error}")
+        st.markdown("**🗒️ Research Review Notes — change history**")
+        st.caption("Record what you found when manually revisiting a source. Each note preserves the subject, date, change category, previous and new details, and follow-up. Notes do not overwrite the original research card.")
+        review_notes = st.session_state.setdefault("yield_research_review_notes", [])
+        with st.form("research_review_note_form", clear_on_submit=True):
+            review_card_index = st.selectbox(
+                "Research card to review", range(len(cards)),
+                format_func=lambda i: f"{cards[i]['protocol']} — {cards[i]['name']} ({cards[i]['asset']})",
+                key="research_review_card",
+            )
+            review_date = st.date_input("Review date", value="today", max_value="today", key="research_review_date")
+            review_type = st.selectbox("What changed?", sorted(CHANGE_TYPES), key="research_review_type")
+            review_summary = st.text_area("Review summary (required)", max_chars=1000, key="research_review_summary")
+            review_previous = st.text_area("Previous state (optional)", max_chars=1000, key="research_review_previous")
+            review_new = st.text_area("New state (optional)", max_chars=1000, key="research_review_new")
+            review_follow_up = st.text_area("Next action / follow-up (optional)", max_chars=1000, key="research_review_follow_up")
+            review_submit = st.form_submit_button("Save review note")
+        if review_submit:
+            try:
+                entry = build_review_note(
+                    cards[review_card_index], review_date.isoformat(), review_type,
+                    review_summary, review_previous, review_new, review_follow_up,
+                )
+                updated_notes = add_review_note(review_notes, entry)
+                if len(updated_notes) == len(review_notes):
+                    st.info("This exact review note is already in the journal.")
+                else:
+                    st.session_state["yield_research_review_notes"] = updated_notes
+                    st.success("Review note saved to this session.")
+                    st.rerun()
+            except ValueError as error:
+                st.error(f"Cannot save review note: {error}")
+        if review_notes:
+            review_frame = pd.DataFrame(review_notes)
+            review_frame = review_frame[[
+                "reviewed_on", "protocol", "opportunity", "asset", "change_type",
+                "summary", "previous_state", "new_state", "follow_up", "source_url",
+            ]]
+            review_filter_options = ["All", *sorted(review_frame["change_type"].unique())]
+            review_filter = st.selectbox("Filter review notes", review_filter_options, key="research_review_filter")
+            if review_filter != "All":
+                review_frame = review_frame[review_frame["change_type"] == review_filter]
+            st.dataframe(review_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export review notes (CSV)",
+                review_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_review_notes.csv",
+                mime="text/csv",
+                key="research_review_csv",
+            )
+            st.download_button(
+                "Backup review notes (JSON)",
+                export_review_notes(review_notes).encode("utf-8"),
+                file_name="crypto_radar_research_review_notes.json",
+                mime="application/json",
+                key="research_review_json",
+            )
+        review_upload = st.file_uploader(
+            "Restore / merge review notes JSON", type=["json"], key="research_review_upload"
+        )
+        if review_upload is not None and st.button("Import review notes", key="research_review_import"):
+            try:
+                if review_upload.size > 500_000:
+                    raise ValueError("Maximum file size is 500 KB.")
+                payload = json.loads(review_upload.getvalue().decode("utf-8"))
+                st.session_state["yield_research_review_notes"] = import_review_notes(review_notes, payload)
+                st.success("Review notes imported and merged.")
+                st.rerun()
+            except (ValueError, UnicodeDecodeError, TypeError) as error:
+                st.error(f"Cannot import review notes: {error}")
         st.markdown("**🏅 Protocol Research Scorecard — documentation completeness**")
         st.caption("Scores reflect recorded research coverage only: they do not measure protocol security, legitimacy, solvency, or investment quality.")
         try:
