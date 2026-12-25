@@ -19,6 +19,7 @@ from crypto_radar.apy_intelligence import analyze_apy_observations, flatten_apy_
 from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
+from crypto_radar.research_change_detector import detect_research_changes
 from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
 from crypto_radar.research_reviews import CHANGE_TYPES, build_review_note, add_review_note, export_review_notes, import_review_notes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
@@ -1201,6 +1202,59 @@ with yield_tab:
             st.error(f"Could not build protocol comparison: {error}")
     else:
         st.info("Save at least one opportunity research card to populate the comparison dashboard.")
+
+    st.subheader("🚦 Research Change Detector")
+    st.caption("Find threshold-crossing changes in saved APR, APY and TVL observations, alongside separately labelled manual review notes. This is a research triage tool, not a live monitor or safety rating.")
+    detector_col1, detector_col2, detector_col3 = st.columns(3)
+    detector_rate_pp = detector_col1.number_input(
+        "Rate change threshold (pp)", min_value=0.0, max_value=1000.0,
+        value=1.0, step=0.25, key="research_detector_rate_pp",
+    )
+    detector_rate_pct = detector_col2.number_input(
+        "Relative rate change (%)", min_value=0.0, max_value=10000.0,
+        value=20.0, step=5.0, key="research_detector_rate_pct",
+    )
+    detector_tvl_pct = detector_col3.number_input(
+        "TVL decrease threshold (%)", min_value=0.0, max_value=100.0,
+        value=20.0, step=5.0, key="research_detector_tvl_pct",
+    )
+    try:
+        detected_changes = detect_research_changes(
+            st.session_state.get("apr_observations", []),
+            st.session_state.get("defillama_apy_observations", []),
+            st.session_state.get("defillama_pool_snapshots", []),
+            st.session_state.get("yield_research_review_notes", []),
+            detector_rate_pp, detector_rate_pct, detector_tvl_pct,
+        )
+        if detected_changes:
+            detector_frame = pd.DataFrame(detected_changes)
+            detector_filter = st.selectbox(
+                "Change detector filter", ["All", *sorted(detector_frame["metric"].unique())],
+                key="research_detector_metric_filter",
+            )
+            if detector_filter != "All":
+                detector_frame = detector_frame[detector_frame["metric"] == detector_filter]
+            st.metric("Research items requiring review", len(detector_frame))
+            detector_columns = [
+                "date", "metric", "change_type", "protocol", "item", "asset",
+                "previous_value", "latest_value", "change", "unit",
+                "relative_change_pct", "origin", "details",
+            ]
+            st.dataframe(
+                detector_frame[detector_columns],
+                use_container_width=True, hide_index=True,
+            )
+            st.download_button(
+                "Export detected research changes (CSV)",
+                detector_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_changes.csv",
+                mime="text/csv", key="research_change_detector_csv",
+            )
+            st.caption("APR/APY changes compare the two latest distinct dates for the same item (APR identity includes asset and mechanism; APY identity uses pool ID). TVL compares saved snapshots for the same pool. Review-note rows are manual observations, not automatically verified changes.")
+        else:
+            st.info("No changes crossed the current thresholds. Add dated observations or review notes, or adjust the thresholds.")
+    except (TypeError, ValueError, KeyError) as error:
+        st.error(f"Could not detect research changes: {error}")
 
     st.subheader("🕒 Protocol Research Timeline")
     st.caption("A chronological index of source-check dates, manually recorded APR, provider-reported APY, and pool-monitor events. Metrics remain separate; this is not a yield ranking.")
