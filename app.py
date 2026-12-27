@@ -20,6 +20,7 @@ from crypto_radar.research_scorecard import build_protocol_research_scorecard
 from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
 from crypto_radar.research_change_detector import detect_research_changes
+from crypto_radar.research_priority import build_research_priority_queue
 from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
 from crypto_radar.research_reviews import CHANGE_TYPES, build_review_note, add_review_note, export_review_notes, import_review_notes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
@@ -1255,6 +1256,47 @@ with yield_tab:
             st.info("No changes crossed the current thresholds. Add dated observations or review notes, or adjust the thresholds.")
     except (TypeError, ValueError, KeyError) as error:
         st.error(f"Could not detect research changes: {error}")
+
+    st.subheader("🎯 Research Priority Queue")
+    st.caption("An explainable work queue combining source freshness, saved change records, and documentation gaps. The score prioritizes research tasks only; it is not a protocol safety or investment rating.")
+    try:
+        priority_source_rows = build_source_review_queue(cards)
+        priority_score_rows = build_protocol_research_scorecard(
+            cards, st.session_state.get("apr_observations", [])
+        )
+        priority_change_rows = detect_research_changes(
+            st.session_state.get("apr_observations", []),
+            st.session_state.get("defillama_apy_observations", []),
+            st.session_state.get("defillama_pool_snapshots", []),
+            st.session_state.get("yield_research_review_notes", []),
+        )
+        priority_rows = build_research_priority_queue(
+            cards, priority_source_rows, priority_change_rows, priority_score_rows
+        )
+        if priority_rows:
+            priority_frame = pd.DataFrame(priority_rows)
+            priority_filter = st.selectbox(
+                "Priority filter", ["All", "High", "Medium", "Low", "No immediate flag"],
+                key="research_priority_filter",
+            )
+            if priority_filter != "All":
+                priority_frame = priority_frame[priority_frame["Priority"] == priority_filter]
+            p1, p2, p3 = st.columns(3)
+            p1.metric("High priority", int((priority_frame["Priority"] == "High").sum()))
+            p2.metric("Medium priority", int((priority_frame["Priority"] == "Medium").sum()))
+            p3.metric("Items shown", len(priority_frame))
+            st.dataframe(priority_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export research priority queue (CSV)",
+                priority_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_priority_queue.csv",
+                mime="text/csv", key="research_priority_queue_csv",
+            )
+            st.caption("Priority points are transparent workflow weights: stale source 30; due/missing/invalid source 20; detected or manual change records 15–30; documentation gaps up to 25; sparse documentation +10. Scores are capped at 100 and are not probabilities.")
+        else:
+            st.info("Add opportunity research cards to create a follow-up queue.")
+    except (TypeError, ValueError, KeyError) as error:
+        st.error(f"Could not build research priority queue: {error}")
 
     st.subheader("🕒 Protocol Research Timeline")
     st.caption("A chronological index of source-check dates, manually recorded APR, provider-reported APY, and pool-monitor events. Metrics remain separate; this is not a yield ranking.")
