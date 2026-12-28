@@ -21,6 +21,7 @@ from crypto_radar.protocol_comparison import build_protocol_comparison
 from crypto_radar.research_timeline import build_research_timeline
 from crypto_radar.research_change_detector import detect_research_changes
 from crypto_radar.research_priority import build_research_priority_queue
+from crypto_radar.research_portfolio import build_research_portfolio, summarize_research_portfolio
 from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
 from crypto_radar.research_reviews import CHANGE_TYPES, build_review_note, add_review_note, export_review_notes, import_review_notes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
@@ -1297,6 +1298,59 @@ with yield_tab:
             st.info("Add opportunity research cards to create a follow-up queue.")
     except (TypeError, ValueError, KeyError) as error:
         st.error(f"Could not build research priority queue: {error}")
+
+    st.subheader("🗂️ Research Portfolio")
+    st.caption("One consolidated inventory of saved opportunities, source freshness, documentation coverage, priority, detected changes, and manual review history. This is a research-management view, not a safety or investment ranking.")
+    try:
+        portfolio_source_rows = build_source_review_queue(cards)
+        portfolio_score_rows = build_protocol_research_scorecard(
+            cards, st.session_state.get("apr_observations", [])
+        )
+        portfolio_change_rows = detect_research_changes(
+            st.session_state.get("apr_observations", []),
+            st.session_state.get("defillama_apy_observations", []),
+            st.session_state.get("defillama_pool_snapshots", []),
+            st.session_state.get("yield_research_review_notes", []),
+        )
+        portfolio_priority_rows = build_research_priority_queue(
+            cards, portfolio_source_rows, portfolio_change_rows, portfolio_score_rows
+        )
+        portfolio_rows = build_research_portfolio(
+            cards, portfolio_source_rows, portfolio_score_rows,
+            portfolio_priority_rows, portfolio_change_rows,
+            st.session_state.get("yield_research_review_notes", []),
+        )
+        if portfolio_rows:
+            portfolio_summary = summarize_research_portfolio(portfolio_rows)
+            pc1, pc2, pc3, pc4 = st.columns(4)
+            pc1.metric("Research cards", portfolio_summary["total"])
+            pc2.metric("High priority", portfolio_summary["priorities"]["High"])
+            pc3.metric("Stale sources", portfolio_summary["sources"]["Stale"])
+            pc4.metric("Change records", portfolio_summary["change_records"])
+            portfolio_frame = pd.DataFrame(portfolio_rows)
+            portfolio_status = st.selectbox(
+                "Portfolio status filter",
+                ["All", "High", "Medium", "Low", "No immediate flag"],
+                key="research_portfolio_priority_filter",
+            )
+            if portfolio_status != "All":
+                portfolio_frame = portfolio_frame[portfolio_frame["Priority"] == portfolio_status]
+            st.dataframe(portfolio_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export Research Portfolio (CSV)",
+                portfolio_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_portfolio.csv",
+                mime="text/csv", key="research_portfolio_csv",
+            )
+            st.caption(
+                f"Documentation statuses: {portfolio_summary['documentation']}. "
+                f"Manual review notes: {portfolio_summary['manual_review_notes']}. "
+                "All data comes from saved research records in this app session."
+            )
+        else:
+            st.info("Add opportunity research cards to create your Research Portfolio.")
+    except (TypeError, ValueError, KeyError) as error:
+        st.error(f"Could not build Research Portfolio: {error}")
 
     st.subheader("🕒 Protocol Research Timeline")
     st.caption("A chronological index of source-check dates, manually recorded APR, provider-reported APY, and pool-monitor events. Metrics remain separate; this is not a yield ranking.")
