@@ -1299,6 +1299,43 @@ with yield_tab:
     except (TypeError, ValueError, KeyError) as error:
         st.error(f"Could not build research priority queue: {error}")
 
+    st.subheader("💾 Research Data Backup & Restore")
+    st.caption("Create one portable JSON backup containing your research cards, APR/APY observations, pool history, review notes, experiment history, and saved income scenarios.")
+    try:
+        backup_payload = export_research_backup(st.session_state)
+        backup_bytes = json.dumps(backup_payload, ensure_ascii=False, indent=2).encode("utf-8")
+        st.download_button(
+            "Download complete research backup (JSON)",
+            data=backup_bytes,
+            file_name="crypto_radar_research_backup.json",
+            mime="application/json",
+            key="complete_research_backup_download",
+        )
+        st.caption(f"Backup size: {len(backup_bytes):,} bytes. Supported collections: {len(backup_payload['collections'])}.")
+    except (TypeError, ValueError) as error:
+        st.error(f"Could not create research backup: {error}")
+
+    uploaded_research_backup = st.file_uploader(
+        "Upload complete research backup (JSON)", type=["json"], key="complete_research_backup_upload"
+    )
+    if uploaded_research_backup is not None and st.button(
+        "Restore complete research backup (replace current research data)",
+        key="complete_research_backup_restore",
+        type="primary",
+    ):
+        try:
+            if uploaded_research_backup.size > MAX_BACKUP_BYTES:
+                raise ValueError("Maximum backup size is 2 MB.")
+            research_payload = json.loads(uploaded_research_backup.getvalue().decode("utf-8"))
+            restored_counts = restore_research_backup(st.session_state, research_payload)
+            st.success("Research data restored: " + ", ".join(
+                f"{key}: {count}" for key, count in restored_counts.items()
+            ))
+            st.rerun()
+        except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+            st.error(f"Cannot restore research backup: {error}")
+    st.warning("Restore replaces the supported research collections in this session. Download a fresh backup first if you need to preserve current records. This JSON backup is the durable copy on your device; Streamlit Cloud session storage may reset after a restart or redeploy.")
+
     st.subheader("🗂️ Research Portfolio")
     st.caption("One consolidated inventory of saved opportunities, source freshness, documentation coverage, priority, detected changes, and manual review history. This is a research-management view, not a safety or investment ranking.")
     try:
