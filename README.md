@@ -282,6 +282,12 @@ The **Research Change Detector** reviews saved research records for changes that
 The **Research Priority Queue** combines saved source-freshness statuses, threshold-crossing changes from the Research Change Detector, manual review notes, and documentation gaps into an explainable follow-up work queue. Each opportunity receives a capped workflow score with visible reasons and a suggested next research action. Stale sources, due or missing checks, recorded changes, incomplete terms/risk notes, and sparse documentation coverage increase priority. The queue is built from the current session's saved cards and observations; it does not fetch or verify sources, predict losses, assess protocol safety, or recommend investments. Its points are workflow weights, not probabilities or a yield ranking. Export the filtered queue as CSV.
 
 
+## Complete research backup and restore
+
+Under **Yield Research → Research Data Backup & Restore**, download one versioned JSON file containing opportunity cards, manual APR observations, provider APY observations, pool-monitor snapshots and events, review notes, experiment history, and saved virtual income scenarios. Upload the same file in a later session to restore these collections together. Restore validates the complete bundle and all collection limits before replacing current session records; it does not merge them. Download a backup of current records first if they must be preserved.
+
+The backup is stored on the user's device after download. It does not create durable server-side storage: Streamlit Community Cloud's local filesystem and session state may be reset on restart or redeploy. No cloud database, account linking, or paid service is required.
+
 ## Research Portfolio
 
 The **Research Portfolio** consolidates each saved opportunity card with its manual source-freshness status, documentation-completeness score, research priority, detected/manual change count, and latest manual review date. It includes summary counts, a priority filter, and CSV export. The portfolio is assembled from records in the current Streamlit session and does not create a durable database or fetch/verify sources. Its priority and documentation fields are research workflow aids, not protocol safety, legitimacy, solvency, or investment ratings. Export the underlying JSON backups and CSV reports when durable records are needed.
