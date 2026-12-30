@@ -16,7 +16,7 @@ AUDIT_COLLECTIONS = (
     "yield_research_review_notes", "opportunity_experiment_history",
     "income_saved_snapshots",
 )
-DATE_FIELDS = ("checked_on", "observed_on", "reviewed_on", "recorded_at", "timestamp", "date")
+DATE_FIELDS = ("checked_on", "observed_on", "reviewed_on", "recorded_at", "observed_at", "date")
 
 
 def _fingerprint(value: dict) -> str:
@@ -69,7 +69,7 @@ def audit_research_data(session_state: Any) -> dict:
                 if value in (None, ""):
                     continue
                 try:
-                    if field == "recorded_at" or field == "timestamp":
+                    if field in ("recorded_at", "observed_at"):
                         from datetime import datetime
                         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
                         if field == "timestamp" and parsed.tzinfo is None:
