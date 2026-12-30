@@ -1336,6 +1336,41 @@ with yield_tab:
             st.error(f"Cannot restore research backup: {error}")
     st.warning("Restore replaces the supported research collections in this session. Download a fresh backup first if you need to preserve current records. This JSON backup is the durable copy on your device; Streamlit Cloud session storage may reset after a restart or redeploy.")
 
+    st.subheader("🧹 Research Data Integrity Check")
+    st.caption("Read-only diagnostics for saved research collections. The audit identifies malformed cards and APR/review records, invalid dates, exact duplicates, and conflicting APR values on the same date. It does not modify or delete records.")
+    if st.button("Run research data audit", key="run_research_data_audit"):
+        try:
+            st.session_state["research_data_audit_result"] = audit_research_data(st.session_state)
+        except (TypeError, ValueError, KeyError) as error:
+            st.error(f"Research data audit could not complete: {error}")
+    audit_result = st.session_state.get("research_data_audit_result")
+    if audit_result:
+        audit_summary = audit_result["summary"]
+        ac1, ac2, ac3, ac4 = st.columns(4)
+        ac1.metric("Records inspected", audit_summary["records"])
+        ac2.metric("Validation errors", audit_summary["errors"])
+        ac3.metric("Exact duplicates", audit_summary["duplicates"])
+        ac4.metric("Warnings", audit_summary["warnings"])
+        st.dataframe(
+            pd.DataFrame([
+                {"Collection": key, **values}
+                for key, values in audit_result["collections"].items()
+            ]),
+            use_container_width=True, hide_index=True,
+        )
+        if audit_result["findings"]:
+            findings_frame = pd.DataFrame(audit_result["findings"])
+            st.dataframe(findings_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Download integrity audit findings (CSV)",
+                findings_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_integrity_audit.csv",
+                mime="text/csv", key="research_integrity_audit_csv",
+            )
+        else:
+            st.success("No integrity issues were detected in the inspected records.")
+        st.caption("A conflicting APR observation may reflect a genuine source update or inconsistent capture; review the original source before changing anything. An audit warning is not a protocol safety assessment.")
+
     st.subheader("🗂️ Research Portfolio")
     st.caption("One consolidated inventory of saved opportunities, source freshness, documentation coverage, priority, detected changes, and manual review history. This is a research-management view, not a safety or investment ranking.")
     try:
