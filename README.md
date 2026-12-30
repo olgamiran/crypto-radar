@@ -282,6 +282,10 @@ The **Research Change Detector** reviews saved research records for changes that
 The **Research Priority Queue** combines saved source-freshness statuses, threshold-crossing changes from the Research Change Detector, manual review notes, and documentation gaps into an explainable follow-up work queue. Each opportunity receives a capped workflow score with visible reasons and a suggested next research action. Stale sources, due or missing checks, recorded changes, incomplete terms/risk notes, and sparse documentation coverage increase priority. The queue is built from the current session's saved cards and observations; it does not fetch or verify sources, predict losses, assess protocol safety, or recommend investments. Its points are workflow weights, not probabilities or a yield ranking. Export the filtered queue as CSV.
 
 
+## Research data integrity audit
+
+Under **Yield Research → Research Data Integrity Check**, run a read-only audit across the supported research collections. It checks opportunity-card, APR-observation and review-note schemas; detects invalid date fields in supported records; reports exact duplicate objects; and flags conflicting APR values for the same protocol, asset, mechanism and observation date. Findings can be exported as CSV. The audit never edits or deletes records. Conflicts require manual review against the original source and do not imply a protocol is unsafe.
+
 ## Complete research backup and restore
 
 Under **Yield Research → Research Data Backup & Restore**, download one versioned JSON file containing opportunity cards, manual APR observations, provider APY observations, pool-monitor snapshots and events, review notes, experiment history, and saved virtual income scenarios. Upload the same file in a later session to restore these collections together. Restore validates the complete bundle and all collection limits before replacing current session records; it does not merge them. Download a backup of current records first if they must be preserved.
