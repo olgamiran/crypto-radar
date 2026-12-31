@@ -295,3 +295,8 @@ The backup is stored on the user's device after download. It does not create dur
 ## Research Portfolio
 
 The **Research Portfolio** consolidates each saved opportunity card with its manual source-freshness status, documentation-completeness score, research priority, detected/manual change count, and latest manual review date. It includes summary counts, a priority filter, and CSV export. The portfolio is assembled from records in the current Streamlit session and does not create a durable database or fetch/verify sources. Its priority and documentation fields are research workflow aids, not protocol safety, legitimacy, solvency, or investment ratings. Export the underlying JSON backups and CSV reports when durable records are needed.
+
+
+## Research Change History
+
+Under **Yield Research → Research Change History**, upload two complete versioned research backups (older and newer) to compare every supported collection. The report counts added, removed, and unchanged records and exports individual differences as CSV. Matching uses canonical exact record content and preserves duplicate counts; a changed record is represented as one removal plus one addition because the tool does not guess record identity. The comparison is read-only and does not restore, merge, or modify either backup. Each uploaded file is limited to 2 MB. Keep both original backups if you need to restore a prior state.
