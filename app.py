@@ -25,6 +25,9 @@ from crypto_radar.research_portfolio import build_research_portfolio, summarize_
 from crypto_radar.source_tracker import build_source_review_queue, summarize_source_status  # manual date-based source freshness
 from crypto_radar.research_reviews import CHANGE_TYPES, build_review_note, add_review_note, export_review_notes, import_review_notes
 from crypto_radar.yield_research import get_categories, get_research_methods, build_yield_research_overview, filter_yield_research_overview
+from crypto_radar.research_backup import MAX_BACKUP_BYTES, export_research_backup, restore_research_backup
+from crypto_radar.research_audit import audit_research_data
+from crypto_radar.research_diff import compare_research_backups
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
 st.title("📡 Crypto Radar")
@@ -1370,6 +1373,45 @@ with yield_tab:
         else:
             st.success("No integrity issues were detected in the inspected records.")
         st.caption("A conflicting APR observation may reflect a genuine source update or inconsistent capture; review the original source before changing anything. An audit warning is not a protocol safety assessment.")
+
+    st.subheader("🕰️ Research Change History")
+    st.caption("Compare two complete JSON backups to see added and removed records in every supported collection. Changed records appear as a removal plus an addition; records are matched by exact content, not guessed identities.")
+    diff_before = st.file_uploader("Older research backup (JSON)", type=["json"], key="research_diff_before")
+    diff_after = st.file_uploader("Newer research backup (JSON)", type=["json"], key="research_diff_after")
+    if st.button("Compare research backups", key="compare_research_backups"):
+        try:
+            if diff_before is None or diff_after is None:
+                raise ValueError("Upload both the older and newer backup files.")
+            if diff_before.size > MAX_BACKUP_BYTES or diff_after.size > MAX_BACKUP_BYTES:
+                raise ValueError("Each backup must be no larger than 2 MB.")
+            before_payload = json.loads(diff_before.getvalue().decode("utf-8"))
+            after_payload = json.loads(diff_after.getvalue().decode("utf-8"))
+            st.session_state["research_backup_diff_result"] = compare_research_backups(before_payload, after_payload)
+        except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError) as error:
+            st.error(f"Cannot compare research backups: {error}")
+    diff_result = st.session_state.get("research_backup_diff_result")
+    if diff_result:
+        diff_summary = diff_result["summary"]
+        dc1, dc2, dc3 = st.columns(3)
+        dc1.metric("Added records", diff_summary["added"])
+        dc2.metric("Removed records", diff_summary["removed"])
+        dc3.metric("Unchanged records", diff_summary["unchanged"])
+        diff_collections = pd.DataFrame([
+            {"Collection": key, **values} for key, values in diff_result["collections"].items()
+        ])
+        st.dataframe(diff_collections, use_container_width=True, hide_index=True)
+        if diff_result["differences"]:
+            diff_frame = pd.DataFrame(diff_result["differences"])
+            st.dataframe(diff_frame, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Download research change history (CSV)",
+                diff_frame.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_research_change_history.csv",
+                mime="text/csv", key="research_backup_diff_csv",
+            )
+        else:
+            st.success("The two backups contain identical research records.")
+    st.caption("Comparison is read-only. It does not merge, restore, or modify either backup. Each file is limited to 2 MB.")
 
     st.subheader("🗂️ Research Portfolio")
     st.caption("One consolidated inventory of saved opportunities, source freshness, documentation coverage, priority, detected changes, and manual review history. This is a research-management view, not a safety or investment ranking.")
