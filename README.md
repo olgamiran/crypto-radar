@@ -300,3 +300,8 @@ The **Research Portfolio** consolidates each saved opportunity card with its man
 ## Research Change History
 
 Under **Yield Research → Research Change History**, upload two complete versioned research backups (older and newer) to compare every supported collection. The report counts added, removed, and unchanged records and exports individual differences as CSV. Matching uses canonical exact record content and preserves duplicate counts; a changed record is represented as one removal plus one addition because the tool does not guess record identity. The comparison is read-only and does not restore, merge, or modify either backup. Each uploaded file is limited to 2 MB. Keep both original backups if you need to restore a prior state.
+
+
+## Research backup integrity verification
+
+New complete research backups include a SHA-256 checksum calculated from the canonical JSON representation of all supported research collections. The app displays the checksum when exporting and verifies it before restoring or comparing a backup. If collection data is changed or corrupted after export, validation rejects the file before session data is replaced. Older version-1 backups without a checksum remain supported for compatibility, but they cannot receive this integrity verification. A checksum detects accidental changes; it does not prove who created a file or protect against deliberate edits where an attacker also recalculates the checksum.
