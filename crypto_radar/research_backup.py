@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
+import json
 from typing import Any
 
 BACKUP_VERSION = 1
@@ -19,8 +21,16 @@ COLLECTION_LIMITS = {
 COLLECTION_KEYS = tuple(COLLECTION_LIMITS)
 
 
+def _collections_checksum(collections: dict) -> str:
+    """Return a deterministic SHA-256 digest for the research collections."""
+    canonical = json.dumps(
+        collections, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def export_research_backup(session_state: Any) -> dict:
-    """Build a portable JSON-compatible bundle from supported research collections."""
+    """Build a portable JSON-compatible bundle with a collection integrity checksum."""
     collections = {}
     for key, limit in COLLECTION_LIMITS.items():
         value = session_state.get(key, [])
@@ -33,12 +43,13 @@ def export_research_backup(session_state: Any) -> dict:
         "format": "crypto-radar-research-backup",
         "version": BACKUP_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
+        "checksum": {"algorithm": "sha256", "value": _collections_checksum(collections)},
         "collections": collections,
     }
 
 
 def validate_research_backup(payload: Any) -> dict:
-    """Validate a complete backup before any session state is changed."""
+    """Validate a complete backup and verify its checksum when one is present."""
     if not isinstance(payload, dict):
         raise ValueError("Backup must be a JSON object.")
     if payload.get("format") != "crypto-radar-research-backup":
@@ -56,6 +67,17 @@ def validate_research_backup(payload: Any) -> dict:
         if any(not isinstance(item, dict) for item in rows):
             raise ValueError(f"Collection {key} must contain objects.")
         validated[key] = rows
+
+    checksum = payload.get("checksum")
+    if checksum is not None:
+        if not isinstance(checksum, dict) or checksum.get("algorithm") != "sha256":
+            raise ValueError("Backup checksum metadata is invalid or unsupported.")
+        expected = checksum.get("value")
+        if not isinstance(expected, str) or len(expected) != 64:
+            raise ValueError("Backup checksum value is invalid.")
+        actual = _collections_checksum(validated)
+        if not hashlib.compare_digest(expected, actual):
+            raise ValueError("Backup integrity check failed: research data does not match its SHA-256 checksum.")
     return validated
 
 
