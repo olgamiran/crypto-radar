@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 from typing import Any
 
@@ -76,7 +77,7 @@ def validate_research_backup(payload: Any) -> dict:
         if not isinstance(expected, str) or len(expected) != 64:
             raise ValueError("Backup checksum value is invalid.")
         actual = _collections_checksum(validated)
-        if not hashlib.compare_digest(expected, actual):
+        if not hmac.compare_digest(expected, actual):
             raise ValueError("Backup integrity check failed: research data does not match its SHA-256 checksum.")
     return validated
 
