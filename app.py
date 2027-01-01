@@ -1314,7 +1314,7 @@ with yield_tab:
             mime="application/json",
             key="complete_research_backup_download",
         )
-        st.caption(f"Backup size: {len(backup_bytes):,} bytes. Supported collections: {len(backup_payload['collections'])}.")
+        st.caption(f"Backup size: {len(backup_bytes):,} bytes. Supported collections: {len(backup_payload['collections'])}. SHA-256: {backup_payload['checksum']['value']}")
     except (TypeError, ValueError) as error:
         st.error(f"Could not create research backup: {error}")
 
