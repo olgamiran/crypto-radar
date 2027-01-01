@@ -54,3 +54,33 @@ def test_oversized_collection_and_non_object_rows_are_rejected():
     payload["collections"]["apr_observations"] = ["not-an-object"]
     with pytest.raises(ValueError):
         validate_research_backup(payload)
+
+
+
+def test_export_includes_sha256_checksum_and_validates():
+    payload = export_research_backup({"yield_opportunity_cards": [{"name": "Demo"}]})
+    assert payload["checksum"]["algorithm"] == "sha256"
+    assert len(payload["checksum"]["value"]) == 64
+    assert validate_research_backup(payload)["yield_opportunity_cards"] == [{"name": "Demo"}]
+
+
+def test_tampered_backup_is_rejected_without_restoring_partial_data():
+    state = {"yield_opportunity_cards": [{"name": "Keep"}]}
+    payload = export_research_backup({"yield_opportunity_cards": [{"name": "Original"}]})
+    payload["collections"]["yield_opportunity_cards"][0]["name"] = "Tampered"
+    with pytest.raises(ValueError, match="integrity check failed"):
+        restore_research_backup(state, payload)
+    assert state["yield_opportunity_cards"] == [{"name": "Keep"}]
+
+
+def test_legacy_backup_without_checksum_remains_supported():
+    payload = export_research_backup({"apr_observations": [{"apr": 4.2}]})
+    payload.pop("checksum")
+    assert validate_research_backup(payload)["apr_observations"] == [{"apr": 4.2}]
+
+
+def test_invalid_checksum_metadata_is_rejected():
+    payload = export_research_backup({})
+    payload["checksum"]["algorithm"] = "md5"
+    with pytest.raises(ValueError, match="checksum metadata"):
+        validate_research_backup(payload)
