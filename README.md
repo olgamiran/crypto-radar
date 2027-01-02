@@ -305,3 +305,10 @@ Under **Yield Research → Research Change History**, upload two complete versio
 ## Research backup integrity verification
 
 New complete research backups include a SHA-256 checksum calculated from the canonical JSON representation of all supported research collections. The app displays the checksum when exporting and verifies it before restoring or comparing a backup. If collection data is changed or corrupted after export, validation rejects the file before session data is replaced. Older version-1 backups without a checksum remain supported for compatibility, but they cannot receive this integrity verification. A checksum detects accidental changes; it does not prove who created a file or protect against deliberate edits where an attacker also recalculates the checksum.
+
+
+## Research Data Quality Dashboard
+
+Under **Yield Research → Research Data Quality Dashboard**, build a read-only overview of saved opportunity-card documentation and source freshness. Documentation coverage is calculated from four explicit fields: network/chain, reward source, withdrawal/lock-up terms, and risk notes. The dashboard lists missing fields per opportunity and counts the most common gaps. Observed APR is optional and is deliberately excluded from the completeness denominator.
+
+The dashboard also reports the existing integrity-audit totals and source freshness based on the manually recorded check date. Fresh/review-due/stale thresholds can be adjusted. CSV exports are available for opportunity documentation and source-freshness details. The report is built on demand and reflects the current Streamlit session; it does not crawl source URLs, verify provider claims, or modify records. Documentation coverage and freshness are workflow indicators only, not protocol safety, legitimacy, solvency, or investment ratings.
