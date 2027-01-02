@@ -28,6 +28,7 @@ from crypto_radar.yield_research import get_categories, get_research_methods, bu
 from crypto_radar.research_backup import MAX_BACKUP_BYTES, export_research_backup, restore_research_backup
 from crypto_radar.research_audit import audit_research_data
 from crypto_radar.research_diff import compare_research_backups
+from crypto_radar.research_quality import build_research_quality_report
 
 st.set_page_config(page_title="Crypto Radar", page_icon="📡", layout="wide")
 st.title("📡 Crypto Radar")
@@ -1373,6 +1374,78 @@ with yield_tab:
         else:
             st.success("No integrity issues were detected in the inspected records.")
         st.caption("A conflicting APR observation may reflect a genuine source update or inconsistent capture; review the original source before changing anything. An audit warning is not a protocol safety assessment.")
+
+    st.subheader("📊 Research Data Quality Dashboard")
+    st.caption("Transparent completeness and source-freshness diagnostics for saved research cards. Completeness covers network, reward source, withdrawal terms, and risk notes. APR is optional and is not counted as a missing field.")
+    quality_fresh_col, quality_stale_col = st.columns(2)
+    quality_fresh_days = quality_fresh_col.number_input(
+        "Treat source as fresh for (days)", min_value=0, max_value=365,
+        value=30, step=1, key="quality_fresh_days",
+    )
+    quality_stale_days = quality_stale_col.number_input(
+        "Treat source as stale after (days)", min_value=1, max_value=730,
+        value=90, step=1, key="quality_stale_days",
+    )
+    if quality_stale_days <= quality_fresh_days:
+        st.warning("The stale threshold must be greater than the fresh threshold.")
+    elif st.button("Build Data Quality Dashboard", key="build_research_quality_dashboard"):
+        try:
+            st.session_state["research_quality_dashboard"] = build_research_quality_report(
+                st.session_state, fresh_days=int(quality_fresh_days),
+                stale_days=int(quality_stale_days),
+            )
+        except (TypeError, ValueError, KeyError) as error:
+            st.error(f"Could not build Data Quality Dashboard: {error}")
+    quality_report = st.session_state.get("research_quality_dashboard")
+    if quality_report:
+        quality_summary = quality_report["summary"]
+        q1, q2, q3, q4 = st.columns(4)
+        q1.metric("Opportunity cards", quality_summary["opportunity_cards"])
+        q2.metric(
+            "Documentation coverage",
+            f'{quality_summary["documentation_completeness_pct"]:.1f}%'
+            if quality_summary["documentation_completeness_pct"] is not None else "N/A",
+        )
+        q3.metric("Validation errors", quality_summary["errors"])
+        q4.metric("Exact duplicates", quality_summary["duplicates"])
+        freshness = quality_summary["source_freshness"]
+        f1, f2, f3, f4 = st.columns(4)
+        f1.metric("Fresh sources", freshness["Fresh"])
+        f2.metric("Review due", freshness["Review due"])
+        f3.metric("Stale sources", freshness["Stale"])
+        f4.metric("Missing / invalid date", freshness["Missing date"] + freshness["Invalid date"] + freshness["Invalid card"])
+        if quality_report["cards"]:
+            st.markdown("**Documentation by opportunity**")
+            quality_cards = pd.DataFrame(quality_report["cards"])
+            st.dataframe(quality_cards, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Export data quality report (CSV)",
+                quality_cards.to_csv(index=False).encode("utf-8"),
+                file_name="crypto_radar_data_quality_cards.csv",
+                mime="text/csv", key="research_quality_cards_csv",
+            )
+        if quality_report["sources"]:
+            with st.expander("Source freshness details", expanded=False):
+                source_quality_frame = pd.DataFrame(quality_report["sources"])
+                st.dataframe(source_quality_frame, use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Export source freshness (CSV)",
+                    source_quality_frame.to_csv(index=False).encode("utf-8"),
+                    file_name="crypto_radar_source_freshness.csv",
+                    mime="text/csv", key="research_quality_sources_csv",
+                )
+        missing_fields = quality_summary["missing_documentation_by_field"]
+        missing_frame = pd.DataFrame([
+            {"Documentation field": field, "Cards missing field": count}
+            for field, count in missing_fields.items()
+        ])
+        st.markdown("**Most common documentation gaps**")
+        st.dataframe(missing_frame, use_container_width=True, hide_index=True)
+        st.caption(
+            "Coverage is the share of four optional documentation fields filled across valid cards. "
+            "It is not a safety score. Freshness uses manually recorded check dates only; URLs are not opened or verified. "
+            "The report is read-only and reflects the current Streamlit session."
+        )
 
     st.subheader("🕰️ Research Change History")
     st.caption("Compare two complete JSON backups to see added and removed records in every supported collection. Changed records appear as a removal plus an addition; records are matched by exact content, not guessed identities.")
